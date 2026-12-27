@@ -4,21 +4,24 @@ on:
     branches: [ios-check]
 jobs:
   ios:
+    name: ${{ matrix.device }}
     runs-on: macos-26
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone 17, iPad (A16)]
     steps:
       - uses: actions/checkout@v4
       - name: Try VoiceOver in the simulator
         continue-on-error: true
         run: |
-          id="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name == "iPad (A16)")] | last | .udid')"
+          id="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name == "${{ matrix.device }}")] | last | .udid')"
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true
           xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" -b | tail -1
           open -a Simulator
           S="xcrun simctl spawn $id"
           root="$(xcrun simctl getenv "$id" SIMULATOR_ROOT)"
-          for c in $(find "$root/System/Library" /Library/Developer/CoreSimulator/Caches -name 'dyld_sim_shared_cache_arm64*' ! -name '*.map' ! -name '*.symbols' 2>/dev/null); do
-            strings -a "$c" | grep -iE "caption ?panel|SpeechOutputLog|LogSpeech|logspoken" | grep -vE "^_OBJC|^\\$s" | sort -u | head -60; done | sort -u | cut -c1-120 | head -90
           for d in com.apple.Accessibility com.apple.VoiceOverTouch; do
             $S defaults write $d VoiceOverTouchEnabled -bool true
             $S defaults write $d VoiceOverTouchEnabledByiTunes -bool true
@@ -33,9 +36,7 @@ jobs:
           xcrun simctl launch "$id" com.apple.VoiceOverTouch || true
           sleep 5; $S launchctl list | grep -iE "voice" || true; pgrep -fl VoiceOverTouch || echo "no VoiceOverTouch process"
           xcodebuild build-for-testing -project eazyConverter.xcodeproj -scheme eazyConverter -destination "id=$id" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" 2>&1 | tail -2
-          ($S log stream --level debug --predicate 'process == "vot"' > votlog.txt 2>&1 &)
-          (for i in $(seq 1 25); do sleep 3; xcrun simctl io "$id" screenshot "shot$i.png" >/dev/null 2>&1; done) &
+          ($S log stream --level debug --predicate 'process == "vot" AND category == "VOTSpeech"' > votlog.txt 2>&1 &)
           xcodebuild test-without-building -project eazyConverter.xcodeproj -scheme eazyConverter -destination "id=$id" \
-            -only-testing:eazyConverterUITests/ReadingUITests/testProbeVoiceOver 2>&1 | grep -E "VOSTATE|VOMARK|Test Case|error"
-          wc -l votlog.txt; grep -iE "speak|speech|utter|output|announce" votlog.txt | cut -c1-300 | tail -n 160; echo CATEGORIES; grep -oE "\\[com[^]]*\\]" votlog.txt | sort | uniq -c | sort -rn | head -30; grep -iE "garden|beans|spade|Tools" votlog.txt | cut -c1-300 | head -40; pgrep -fl VoiceOverTouch || echo "no VoiceOverTouch process"
-          swiftc ocr.swift -o ocr && ./ocr shot*.png
+            -only-testing:eazyConverterUITests/ReadingUITests/testProbeVoiceOver > test.txt 2>&1 || true
+          grep -E "Test Case|error" test.txt; $S log help >/dev/null 2>&1; sleep 2; python3 merge.py

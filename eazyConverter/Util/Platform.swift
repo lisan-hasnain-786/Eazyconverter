@@ -44,6 +44,16 @@ func announce(_ message: String) {
     AccessibilityNotification.Announcement(spoken).post()
 }
 
+/// The same, for the result of a save screen. VoiceOver talks over a message that comes
+/// while the screen is closing, so this waits until it's back in the window.
+@MainActor
+func announceAfterClosing(_ message: String) {
+    Task {
+        try? await Task.sleep(for: .milliseconds(1200))
+        announce(message)
+    }
+}
+
 extension UTType {
     static let docx = UTType("org.openxmlformats.wordprocessingml.document")
         ?? UTType(filenameExtension: "docx") ?? .data

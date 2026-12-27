@@ -187,9 +187,7 @@ struct ReadingTextView: NSViewRepresentable {
         tv.setAccessibilityLabel("Document text, read only")
         tv.setAccessibilityHelp("Use the arrow keys to read by line, word or character. Use the rotor for headings and tables.")
         context.coordinator.load(reading, into: tv)
-        DispatchQueue.main.async {
-            tv.window?.makeFirstResponder(tv)
-        }
+        context.coordinator.takeFocus(tv)
         return scroll
     }
 
@@ -230,6 +228,25 @@ struct ReadingTextView: NSViewRepresentable {
         func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
             announce("Read only")
             return false
+        }
+
+        /// Puts the keyboard, and VoiceOver with it, in the document as it opens.
+        /// A closing file panel gives focus back to whatever had it before, which is gone by
+        /// then, so this waits for the panel and then checks that the focus stayed.
+        func takeFocus(_ tv: NSTextView) {
+            Task { @MainActor [weak tv] in
+                var settled = 0
+                for _ in 1...30 where settled < 6 {
+                    guard let tv else { return }
+                    if let window = tv.window, window.attachedSheet == nil {
+                        // The person may already have moved on to another control.
+                        let nowhere = window.firstResponder === window || window.firstResponder == nil
+                        if settled == 0 || nowhere, window.firstResponder !== tv { window.makeFirstResponder(tv) }
+                        settled += 1
+                    }
+                    try? await Task.sleep(for: .milliseconds(150))
+                }
+            }
         }
 
         /// Tab and Shift-Tab leave the document, like any other control. Without this,

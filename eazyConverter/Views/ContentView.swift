@@ -25,6 +25,8 @@ struct ContentView: View {
 
     @State private var exportFile: ExportFile?
     @State private var exportType: UTType = .data
+    /// The upload screen is showing because a document was closed, not because the app just opened.
+    @State private var cameBack = false
     @State private var exportName = ""
     @State private var showExporter = false
     @State private var isExporting = false
@@ -39,6 +41,7 @@ struct ContentView: View {
                     DocumentView(doc: doc, reader: reader, onConvert: { showConvert = true })
                 } else {
                     WelcomeView(
+                        cameBack: cameBack,
                         open: { showImporter = true },
                         photo: choosePhoto,
                         paste: { showPasteSheet = true }
@@ -74,7 +77,7 @@ struct ContentView: View {
         .fileExporter(isPresented: $showExporter, document: exportFile, contentType: exportType,
                       defaultFilename: exportName) { result in
             switch result {
-            case .success(let url): announce("Saved \(url.lastPathComponent)")
+            case .success(let url): announceAfterClosing("Saved \(url.lastPathComponent)")
             case .failure(let error): store.errorMessage = error.localizedDescription
             }
             exportFile = nil   // drop the exported bytes from memory
@@ -102,12 +105,15 @@ struct ContentView: View {
         } message: {
             Text(store.errorMessage ?? "")
         }
-        .onChange(of: store.document) { _, newDoc in reader.load(newDoc) }
+        .onChange(of: store.document) { old, newDoc in
+            reader.load(newDoc)
+            if old != nil, newDoc == nil { cameBack = true }
+        }
         #if DEBUG
         .task {
             // For the automated tests, which can't easily work the file picker.
             if ProcessInfo.processInfo.arguments.contains("-openSampleDocument") {
-                store.openText("# Garden plan\n\nPlant the beans.\n\nWater them every morning before the sun is high, and again in the evening if the soil feels dry. Tie the stems to a cane once they reach your knee, and pick the pods while they are still young and tender.\n\n## Tools\n\nSpade and can.", title: "Garden plan")
+                store.openText("# Garden plan\n\nPlant the beans.\n\nWater them every morning before the sun is high, and again in the evening if the soil feels dry. Tie the stems to a cane once they reach your knee, and pick the pods while they are still young and tender.\n\n## Tools\n\n- Spade\n- Can\n\n| Plant | Month |\n| --- | --- |\n| Beans | May |\n| Peas | March |\n\n## Notes\n\nWater often.", title: "Garden plan")
             }
         }
         #endif
@@ -260,6 +266,7 @@ struct ToolbarMenuLabel: View {
 }
 
 private struct WelcomeView: View {
+    let cameBack: Bool
     let open: () -> Void
     let photo: () -> Void
     let paste: () -> Void
@@ -284,6 +291,9 @@ private struct WelcomeView: View {
     ]
     #endif
 
+    @FocusState private var keyboardOnUpload: Bool
+    @AccessibilityFocusState private var voiceOverOnUpload: Bool
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -303,6 +313,8 @@ private struct WelcomeView: View {
                         Label("Upload file to convert", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .focused($keyboardOnUpload)
+                    .accessibilityFocused($voiceOverOnUpload)
                     #if os(iOS)
                     Button(action: photo) {
                         Label("Choose a photo", systemImage: "photo.on.rectangle")
@@ -339,6 +351,15 @@ private struct WelcomeView: View {
             .padding()
             .frame(maxWidth: 640, alignment: .leading)
             .frame(maxWidth: .infinity)
+        }
+        .onChange(of: cameBack, initial: true) { _, cameBack in
+            guard cameBack else { return }
+            // Closing a document removes what had the focus, so give it to the first button.
+            Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                keyboardOnUpload = true
+                voiceOverOnUpload = true
+            }
         }
     }
 }

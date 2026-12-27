@@ -244,12 +244,30 @@ final class ReadingUITests: XCTestCase {
 
     #if os(iOS)
 func testProbeVoiceOver() {
-        launchWithSample(["-pretendHardwareKeyboard"])
-        print("VOSTATE \(UIAccessibility.isVoiceOverRunning)")
-        for i in 1...12 {
-            app.typeKey(i < 6 ? .downArrow : .rightArrow, modifierFlags: i < 6 ? [] : [.control, .option])
-            sleep(3); print("VOMARK \(i) \(Date())")
+        let vo: XCUIElement.KeyModifierFlags = [.control, .option]
+        func mark(_ name: String) { print("VOMARK \(Date().timeIntervalSince1970) \(name)") }
+        func say(_ name: String, _ key: String, _ flags: XCUIElement.KeyModifierFlags = [], _ wait: UInt32 = 3) {
+            mark(name)
+            if flags.isEmpty { app.typeKey(key, modifierFlags: []) } else { pressKey(key, flags) }
+            sleep(wait)
         }
+        let down = XCUIKeyboardKey.downArrow.rawValue, right = XCUIKeyboardKey.rightArrow.rawValue, left = XCUIKeyboardKey.leftArrow.rawValue
+        mark("start screen"); launch(); sleep(5)
+        for i in 1...10 { say("start screen, next \(i)", right, vo, 4) }
+        mark("open a document, keyboard connected"); launch(["-openSampleDocument", "-pretendHardwareKeyboard"]); sleep(6)
+        for i in 1...12 { say("down \(i)", down) }
+        say("top", XCUIKeyboardKey.upArrow.rawValue, .command)
+        for i in 1...3 { say("next heading \(i)", "h", [.control, .option, .command]) }
+        for i in 1...2 { say("previous heading \(i)", "h", [.control, .option, .command, .shift]) }
+        say("next table", "t", [.control, .option, .command])
+        say("typing x", "x")
+        for i in 1...6 { say("previous item \(i)", left, vo) }
+        say("Command-Shift-S", "s", [.command, .shift], 4)
+        for i in 1...4 { say("formats, next \(i)", right, vo) }
+        mark("open a document, touch only"); launch(["-openSampleDocument"]); sleep(6)
+        for i in 1...3 { say("touch only, next heading \(i)", "h", [.control, .option, .command]) }
+        mark("back to upload"); app.buttons["Back to upload screen"].firstMatch.tap(); sleep(6)
+        mark("end")
     }
     func testProbeTabThrough() {
         func tour(_ name: String, _ n: Int) {
