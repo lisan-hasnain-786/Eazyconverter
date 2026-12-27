@@ -19,8 +19,6 @@ struct DocumentView: View {
     @State private var scrollTarget: Block.ID?
     @State private var showOutline = false
     @AccessibilityFocusState private var focusedBlock: Block.ID?
-    @Namespace private var tableStarts
-    private var slim: String { UserDefaults.standard.string(forKey: "slim") ?? "" }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -111,11 +109,7 @@ struct DocumentView: View {
     private func toggleView() {
         // Go on from the same place in the new view.
         let index = startIndex ?? doc.blocks.firstIndex { !isPageMarker($0) }
-        let began = Date()
         mode = mode == .text ? .structure : .text
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            try? "SWITCH \(slim) \(Date().timeIntervalSince(began)) blocks \(doc.blocks.count)".write(toFile: NSTemporaryDirectory() + "switch.txt", atomically: true, encoding: .utf8)
-        }
         announce(mode == .text ? "Text view" : "One item at a time")
         if mode == .structure, let index {
             scrollTarget = doc.blocks[index].id
@@ -164,7 +158,6 @@ struct DocumentView: View {
 
     private var structureView: some View {
         ScrollViewReader { proxy in
-            Group { if slim.contains("r") { structureList } else {
             structureList
                 .accessibilityRotor(.headings) {
                     ForEach(doc.headings) { h in
@@ -173,14 +166,9 @@ struct DocumentView: View {
                 }
                 .accessibilityRotor(.tables) {
                     ForEach(doc.blocks.filter { if case .table = $0.kind { return true } else { return false } }) { t in
-                        #if os(macOS)
-                        AccessibilityRotorEntry(Text(tableName(t)), id: t.id, in: tableStarts)
-                        #else
                         AccessibilityRotorEntry(Text(tableName(t)), id: t.id)
-                        #endif
                     }
                 }
-            } }
                 .onChange(of: reader.currentIndex) { _, index in
                     guard let index, doc.blocks.indices.contains(index) else { return }
                     scroll(proxy, to: doc.blocks[index].id)
@@ -196,13 +184,15 @@ struct DocumentView: View {
         #if os(macOS)
         // A plain column, not a table, so VoiceOver reads item by item with
         // VO-Right Arrow and never asks you to interact with a table or list.
-        // Not lazy: VoiceOver's heading command can't search the rows of a LazyVStack.
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(doc.blocks.enumerated()), id: \.element.id) { index, block in
-                    if !isPageMarker(block) {
-                        row(block, index).padding(.horizontal)
-                    }
+            // VoiceOver's heading command can't search the rows of a LazyVStack, so load them
+            // all where that's quick. It costs about 3 ms a block with VoiceOver on, which would
+            // freeze a very long document. There, Command-Shift-H lists the headings.
+            Group {
+                if doc.blocks.count <= 500 {
+                    VStack(alignment: .leading, spacing: 10) { macRows }
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 10) { macRows }
                 }
             }
             .padding(.vertical)
@@ -224,38 +214,23 @@ struct DocumentView: View {
         #endif
     }
 
+    #if os(macOS)
+    private var macRows: some View {
+        ForEach(Array(doc.blocks.enumerated()), id: \.element.id) { index, block in
+            if !isPageMarker(block) {
+                row(block, index).padding(.horizontal)
+            }
+        }
+    }
+    #endif
+
     private func isPageMarker(_ block: Block) -> Bool {
         if case .pageMarker = block.kind { return true }
         return false
     }
 
     private func row(_ block: Block, _ index: Int) -> some View {
-        Group {
-        if slim.contains("n") {
-        BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
-            .id(block.id)
-        } else if slim.contains("b") {
-        BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
-            .id(block.id)
-            .accessibilityAction(named: "Read aloud from here") { reader.play(from: index) }
-            .accessibilityAction(named: "Copy text") { copy(block) }
-        } else if slim.contains("f") {
-        BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
-            .id(block.id)
-            .accessibilityAction(named: "Read aloud from here") { reader.play(from: index) }
-            .accessibilityAction(named: "Copy text") { copy(block) }
-            .contextMenu {
-                Button("Read aloud from here") { reader.play(from: index) }
-                Button("Copy text") { copy(block) }
-            }
-        } else if slim.contains("m") {
-        BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
-            .id(block.id)
-            .accessibilityFocused($focusedBlock, equals: block.id)
-            .accessibilityAction(named: "Read aloud from here") { reader.play(from: index) }
-            .accessibilityAction(named: "Copy text") { copy(block) }
-        } else {
-        BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
+        BlockRow(block: block, isBeingRead: reader.currentIndex == index)
             .id(block.id)
             .accessibilityFocused($focusedBlock, equals: block.id)
             .accessibilityAction(named: "Read aloud from here") { reader.play(from: index) }
@@ -264,8 +239,6 @@ struct DocumentView: View {
                 Button("Read aloud from here") { reader.play(from: index) }
                 Button("Copy text") { copy(block) }
             }
-        }
-        }
     }
 
     private func scroll(_ proxy: ScrollViewProxy, to id: Block.ID) {
@@ -294,7 +267,6 @@ struct DocumentView: View {
 struct BlockRow: View {
     let block: Block
     let isBeingRead: Bool
-    let tableStarts: Namespace.ID
 
     var body: some View {
         content
@@ -312,12 +284,12 @@ struct BlockRow: View {
                 .font(headingFont(level))
                 .bold()
                 .padding(.top, level <= 2 ? 8 : 4)
-                .modifier(MaybeSelect())
+                .textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHeading(AccessibilityHeadingLevel(level: level))
         case .paragraph:
             Text(block.text)
-                .modifier(MaybeSelect())
+                .textSelection(.enabled)
         case .listItem(let ordered, let number, let depth):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(ordered ? "\(number)." : "•")
@@ -330,14 +302,14 @@ struct BlockRow: View {
         case .code:
             Text(block.text)
                 .font(.system(.body, design: .monospaced))
-                .modifier(MaybeSelect())
+                .textSelection(.enabled)
                 .accessibilityLabel("Code. " + block.text)
         case .pageMarker(let page):
             Text("Page \(page)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .table(let rows, let header):
-            TableBlockView(id: block.id, rows: rows, hasHeaderRow: header, starts: tableStarts)
+            TableBlockView(rows: rows, hasHeaderRow: header)
         }
     }
 
@@ -355,10 +327,8 @@ struct BlockRow: View {
 /// Each row is one VoiceOver element that says its column names with its values,
 /// so a table is understandable without a grid to navigate.
 struct TableBlockView: View {
-    let id: Block.ID
     let rows: [[String]]
     let hasHeaderRow: Bool
-    let starts: Namespace.ID
 
     var body: some View {
         // Not wrapped in a group: VoiceOver moves straight from row to row
@@ -377,19 +347,8 @@ struct TableBlockView: View {
                 .overlay(alignment: .bottom) { Divider() }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Block.tableRowLabel(rows: rows, row: r, hasHeaderRow: hasHeaderRow))
-                .modifier(TableStart(id: r == 0 ? id : nil, starts: starts))
             }
         }
-    }
-}
-
-/// Marks a table's first row as the place the Tables rotor goes to.
-private struct TableStart: ViewModifier {
-    let id: Block.ID?
-    let starts: Namespace.ID
-
-    func body(content: Content) -> some View {
-        if let id { content.accessibilityRotorEntry(id: id, in: starts) } else { content }
     }
 }
 
@@ -501,11 +460,5 @@ struct DocumentMenu: View {
         Button("Convert and save…") { commands?.convert() }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(commands == nil)
-    }
-}
-
-struct MaybeSelect: ViewModifier {
-    func body(content: Content) -> some View {
-        if (UserDefaults.standard.string(forKey: "slim") ?? "").contains("t") { content } else { content.textSelection(.enabled) }
     }
 }
