@@ -2,6 +2,9 @@ name: iPad check
 on:
   push:
     branches: [ios-check]
+concurrency:
+  group: ios
+  cancel-in-progress: true
 jobs:
   ios:
     name: ${{ matrix.device }}
@@ -39,4 +42,4 @@ jobs:
           ($S log stream --level debug --predicate 'process == "vot" AND category == "VOTSpeech"' > votlog.txt 2>&1 &)
           xcodebuild test-without-building -project eazyConverter.xcodeproj -scheme eazyConverter -destination "id=$id" \
             -only-testing:eazyConverterUITests/ReadingUITests/testProbeVoiceOver > test.txt 2>&1 || true
-          grep -E "Test Case|error" test.txt; $S log help >/dev/null 2>&1; sleep 2; python3 merge.py
+          grep -E "Test Case|error" test.txt || true; sleep 2; python3 merge.py
