@@ -88,7 +88,7 @@ struct DocumentView: View {
                 }
             }
         } label: {
-            Label("Read aloud and navigate", systemImage: "speaker.wave.2")
+            ToolbarMenuLabel(name: "Read aloud and navigate", symbol: "speaker.wave.2")
         }
         .accessibilityLabel("Read aloud and navigate")
     }

@@ -2,6 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 #if os(iOS)
 import PhotosUI
+#else
+import AppKit
 #endif
 
 struct ContentView: View {
@@ -138,9 +140,8 @@ struct ContentView: View {
                     Divider()
                     Button("Save as picture (PNG)…") { showImageSheet = true }
                 } label: {
-                    Label("Convert and save", systemImage: "square.and.arrow.down")
+                    ToolbarMenuLabel(name: "Convert and save", symbol: "square.and.arrow.down")
                 }
-                // On Mac, a toolbar menu takes its spoken name from the symbol ("Download") unless it's set.
                 .accessibilityLabel("Convert and save")
                 .disabled(isExporting)
             }
@@ -235,6 +236,27 @@ func safeFileName(_ title: String) -> String {
     let bad = CharacterSet(charactersIn: "/\\:?%*|\"<>")
     let cleaned = title.components(separatedBy: bad).joined(separator: " ").collapsedWhitespace
     return cleaned.isEmpty ? "Document" : String(cleaned.prefix(80))
+}
+
+/// On Mac, a toolbar menu takes its spoken name from its symbol, so VoiceOver would hear
+/// "Download" or "Volume High". This gives the symbol the menu's own name instead.
+struct ToolbarMenuLabel: View {
+    let name: String
+    let symbol: String
+
+    var body: some View {
+        Label {
+            Text(name)
+        } icon: {
+            #if os(macOS)
+            if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: name) {
+                Image(nsImage: image)
+            }
+            #else
+            Image(systemName: symbol)
+            #endif
+        }
+    }
 }
 
 private struct WelcomeView: View {

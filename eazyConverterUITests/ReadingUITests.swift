@@ -50,7 +50,11 @@ final class ReadingUITests: XCTestCase {
     /// Presses a key with Command and friends held down. On the simulators,
     /// typeKey(_:modifierFlags:) often loses the held keys, so hold them separately.
     private func pressKey(_ key: String, _ flags: XCUIElement.KeyModifierFlags) {
+        #if os(macOS)
+        app.typeKey(key, modifierFlags: flags)
+        #else
         XCUIElement.perform(withKeyModifiers: flags) { app.typeKey(key, modifierFlags: []) }
+        #endif
     }
 
     private func picture(_ name: String) {

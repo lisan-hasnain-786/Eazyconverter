@@ -236,14 +236,22 @@ struct ReadingTextView: NSViewRepresentable {
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
             switch commandSelector {
             case #selector(NSResponder.insertTab(_:)):
-                textView.window?.selectNextKeyView(textView)
+                leave(textView) { $0.selectNextKeyView(textView) }
                 return true
             case #selector(NSResponder.insertBacktab(_:)):
-                textView.window?.selectPreviousKeyView(textView)
+                leave(textView) { $0.selectPreviousKeyView(textView) }
                 return true
             default:
                 return false
             }
+        }
+
+        private func leave(_ textView: NSTextView, _ move: (NSWindow) -> Void) {
+            guard let window = textView.window else { return }
+            move(window)
+            // With keyboard navigation off there may be nothing to move to. Let go anyway;
+            // the next Tab comes back to the document.
+            if window.firstResponder === textView { window.makeFirstResponder(nil) }
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
