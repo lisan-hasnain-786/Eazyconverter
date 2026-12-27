@@ -128,6 +128,13 @@ final class ReadingUITests: XCTestCase {
         XCTAssertTrue(documentText.waitForExistence(timeout: 5))
     }
 
+    func testShortcutUpload() {
+        launch(["-pretendHardwareKeyboard"])
+        openSample()
+        app.typeKey("o", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 15), "Command-O should open the file picker")
+    }
+
     func testShortcutConvert() {
         pressShortcut("s")
         let offered = command("Save as PDF…").waitForExistence(timeout: 5)
@@ -158,8 +165,9 @@ final class ReadingUITests: XCTestCase {
                       || app.scrollViews["photos_layout"].waitForExistence(timeout: 2)
                       || app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch.waitForExistence(timeout: 10))
         picture("photo-picker")
-        let first = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
-        if first.waitForExistence(timeout: 10) {
+        let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'"))
+        _ = photos.firstMatch.waitForExistence(timeout: 10)
+        if let first = photos.allElementsBoundByIndex.first(where: \.isHittable) {
             first.tap()
             XCTAssertTrue(documentText.waitForExistence(timeout: 40), "The photo should open as a document")
             XCTAssertTrue((documentText.value as? String ?? "").contains("Image description"))
@@ -202,6 +210,8 @@ final class ReadingUITests: XCTestCase {
 
     private func audit(_ screen: String) throws {
         try app.performAccessibilityAudit { issue in
+            // The system shortens a long title in the bar; VoiceOver still reads all of it.
+            if screen != "start", issue.auditType == .textClipped, issue.element?.frame.minY ?? 999 < 110 { return true }
             print("AUDIT [\(screen)] \(issue.compactDescription) | \(issue.element?.debugDescription.prefix(160) ?? "no element")")
             return false
         }

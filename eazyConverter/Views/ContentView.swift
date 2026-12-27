@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var showPasteSheet = false
     @State private var showImageSheet = false
     #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var widthClass
     @State private var showPhotos = false
     @State private var pickedPhoto: PhotosPickerItem?
     #endif
@@ -107,12 +108,7 @@ struct ContentView: View {
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                showImporter = true
-            } label: {
-                Label("Upload file to convert", systemImage: "square.and.arrow.up")
-            }
-            .keyboardShortcut("o", modifiers: .command)
+            if !uploadInMoreMenu { uploadButton }
 
             if store.document != nil {
                 Menu {
@@ -129,6 +125,7 @@ struct ContentView: View {
             }
         }
         ToolbarItemGroup(placement: .secondaryAction) {
+            if uploadInMoreMenu { uploadButton }
             #if os(iOS)
             Button(action: choosePhoto) {
                 Label("Choose a photo", systemImage: "photo.on.rectangle")
@@ -161,6 +158,24 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    private var uploadButton: some View {
+        Button {
+            showImporter = true
+        } label: {
+            Label("Upload file to convert", systemImage: "square.and.arrow.up")
+        }
+        .keyboardShortcut("o", modifiers: .command)
+    }
+
+    /// On a narrow screen, an open document needs the room for its title.
+    private var uploadInMoreMenu: Bool {
+        #if os(iOS)
+        return widthClass == .compact && store.document != nil
+        #else
+        return false
+        #endif
     }
 
     /// On iPhone and iPad, photos live in the photo library, which the file picker can't open.
