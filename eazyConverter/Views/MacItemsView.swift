@@ -336,7 +336,7 @@ final class ItemListView: NSView {
 }
 
 /// What VoiceOver sees for one item.
-final class ItemElement: NSAccessibilityElement {
+final class ItemElement: NSAccessibilityElement, NSAccessibilityElementProtocol {
     private weak var list: ItemListView?
     let index: Int
 
