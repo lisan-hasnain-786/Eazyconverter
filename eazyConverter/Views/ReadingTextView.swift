@@ -416,6 +416,8 @@ struct ReadingTextView: UIViewRepresentable {
 
         func load(_ reading: ReadingText, into tv: UITextView) {
             tv.attributedText = reading.text
+            // Setting the text leaves the cursor at the end, so reading aloud would start there.
+            tv.selectedRange = NSRange(location: 0, length: 0)
             loaded = reading.text.string
             tv.accessibilityCustomRotors = [("Headings", reading.headings), ("Tables", reading.tables), ("Pages", reading.pages)]
                 .filter { !$0.1.isEmpty }

@@ -107,6 +107,15 @@ final class ReadingUITests: XCTestCase {
         picture("document")
     }
 
+    func testReadingAloudStartsAtTheTop() {
+        launchWithSample()
+        openReadMenu()
+        XCTAssertTrue(command("Read aloud from the start").waitForExistence(timeout: 5))
+        press(command("Read aloud from the start"))
+        openReadMenu()
+        XCTAssertTrue(command("Pause reading").waitForExistence(timeout: 5))
+    }
+
     func testArrowKeysMoveTheCursorAndTypingChangesNothing() {
         launchWithSample(["-pretendHardwareKeyboard"])
         let before = documentText.value as? String
@@ -176,7 +185,7 @@ final class ReadingUITests: XCTestCase {
 
     func testShortcutBackToUpload() {
         launchWithSample(["-pretendHardwareKeyboard"])
-        XCTAssertTrue(press("u", [.command, .shift], shows: app.staticTexts["How to use eazyConverter"].firstMatch))
+        XCTAssertTrue(press("u", [.command, .shift], shows: app.descendants(matching: .any)["Read the privacy policy on the web"].firstMatch))
         XCTAssertFalse(documentText.exists)
     }
 
