@@ -342,9 +342,22 @@ final class ReaderTextView: UITextView {
         }
     }
 
+    /// Tab and Shift-Tab leave the document, like any other control, instead of
+    /// counting as typing and trapping the keyboard here (WCAG 2.2 SC 2.1.2).
+    override var keyCommands: [UIKeyCommand]? {
+        let leave = [UIKeyModifierFlags(), .shift].map { flags in
+            let command = UIKeyCommand(input: "\t", modifierFlags: flags, action: #selector(leaveDocument))
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+        return (super.keyCommands ?? []) + leave
+    }
+
+    @objc private func leaveDocument() { resignFirstResponder() }
+
     /// Reading and copying only.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        let allowed: [Selector] = [#selector(copy(_:)), #selector(select(_:)), #selector(selectAll(_:))]
+        let allowed: [Selector] = [#selector(copy(_:)), #selector(select(_:)), #selector(selectAll(_:)), #selector(leaveDocument)]
         return allowed.contains(action) && super.canPerformAction(action, withSender: sender)
     }
 }
@@ -421,11 +434,7 @@ struct ReadingTextView: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            if text == "\t" {
-                textView.resignFirstResponder()   // Tab leaves the document instead of typing
-            } else {
-                announce("Read only")
-            }
+            announce("Read only")
             return false
         }
 

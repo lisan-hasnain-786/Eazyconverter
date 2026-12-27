@@ -23,7 +23,10 @@ jobs:
             destination="platform=macOS"
           else
             id="$(xcrun simctl list devices available -j | jq -r --arg n "$DEVICE" '[.devices[][] | select(.name == $n)] | last | .udid')"
-            xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+            defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true
+            open -a Simulator --args -CurrentDeviceUDID "$id"
+            xcrun simctl boot "$id" || true
+            xcrun simctl bootstatus "$id" -b
             destination="id=$id"
           fi
           # Signed for this machine only. The hardened runtime would refuse to load the tests.

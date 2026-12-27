@@ -40,6 +40,19 @@ final class ReadingUITests: XCTestCase {
         sleep(2)
     }
 
+    /// Starts with the same document already open.
+    private func launchWithSample(_ extra: [String] = []) {
+        launch(["-openSampleDocument"] + extra)
+        XCTAssertTrue(documentText.waitForExistence(timeout: 20))
+        sleep(2)
+    }
+
+    /// Presses a key with Command and friends held down. On the simulators,
+    /// typeKey(_:modifierFlags:) often loses the held keys, so hold them separately.
+    private func pressKey(_ key: String, _ flags: XCUIElement.KeyModifierFlags) {
+        XCUIElement.perform(withKeyModifiers: flags) { app.typeKey(key, modifierFlags: []) }
+    }
+
     private func picture(_ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
@@ -72,8 +85,7 @@ final class ReadingUITests: XCTestCase {
     }
 
     func testArrowKeysMoveTheCursorAndTypingChangesNothing() {
-        launch(["-pretendHardwareKeyboard"])
-        openSample()
+        launchWithSample(["-pretendHardwareKeyboard"])
         let before = documentText.value as? String
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.rightArrow, modifierFlags: [])
@@ -90,8 +102,7 @@ final class ReadingUITests: XCTestCase {
 
     /// After Tab, the arrow keys must no longer reach the document's cursor.
     func testTabLeavesTheDocument() {
-        launch(["-pretendHardwareKeyboard"])
-        openSample()
+        launchWithSample(["-pretendHardwareKeyboard"])
         app.typeKey(.tab, modifierFlags: [])
         sleep(1)
         app.typeKey(.downArrow, modifierFlags: [])
@@ -99,47 +110,9 @@ final class ReadingUITests: XCTestCase {
         XCTAssertTrue(command("Read aloud from the start").waitForExistence(timeout: 5), "Tab should move out of the document")
     }
 
-    #if os(iOS)
-    /// Finds out which key presses reach the app, and when.
-    func testKeyDiagnosis() {
-        // Control: does Command reach any app here? Command-A then a letter replaces the text.
-        for round in 1...2 {
-            launch()
-            press(app.buttons["Type or paste text"].firstMatch)
-            let editor = app.textViews["Text"].firstMatch
-            _ = editor.waitForExistence(timeout: 10)
-            press(editor)
-            editor.typeText("hello")
-            app.typeKey("a", modifierFlags: .command)
-            app.typeKey("x", modifierFlags: [])
-            print("DIAG control \(round), typeKey Command-A then x: \(editor.value as? String ?? "nil")")
-            XCUIElement.perform(withKeyModifiers: .command) { app.typeKey("a", modifierFlags: []) }
-            app.typeKey("y", modifierFlags: [])
-            print("DIAG control \(round), held Command-A then y: \(editor.value as? String ?? "nil")")
-            app.typeKey(.return, modifierFlags: .command)
-            print("DIAG control \(round), Command-Return opens: \(documentText.waitForExistence(timeout: 4))")
-        }
-        for (key, flags, look) in [("o", XCUIElement.KeyModifierFlags([.command]), "Cancel"),
-                                   ("t", [.command, .shift], "Plant the beans."),
-                                   ("h", [.command, .shift], "Tools, heading level 2")] {
-            launch(["-openSampleDocument", "-pretendHardwareKeyboard"])
-            _ = documentText.waitForExistence(timeout: 10)
-            sleep(2)
-            app.typeKey(key, modifierFlags: flags)
-            let found = app.descendants(matching: .any)[look].firstMatch
-            print("DIAG document, typeKey \(key): \(found.waitForExistence(timeout: 4))")
-            if !found.exists {
-                XCUIElement.perform(withKeyModifiers: flags) { app.typeKey(key, modifierFlags: []) }
-                print("DIAG document, held \(key): \(found.waitForExistence(timeout: 4))")
-            }
-        }
-    }
-    #endif
-
     private func pressShortcut(_ key: String) {
-        launch(["-pretendHardwareKeyboard"])
-        openSample()
-        app.typeKey(key, modifierFlags: [.command, .shift])
+        launchWithSample(["-pretendHardwareKeyboard"])
+        pressKey(key, [.command, .shift])
     }
 
     func testShortcutHeadings() {
@@ -160,14 +133,13 @@ final class ReadingUITests: XCTestCase {
         pressShortcut("t")
         XCTAssertTrue(app.staticTexts["Plant the beans."].firstMatch.waitForExistence(timeout: 5))
         picture("one-item-at-a-time")
-        app.typeKey("t", modifierFlags: [.command, .shift])
+        pressKey("t", [.command, .shift])
         XCTAssertTrue(documentText.waitForExistence(timeout: 5))
     }
 
     func testShortcutUpload() {
-        launch(["-pretendHardwareKeyboard"])
-        openSample()
-        app.typeKey("o", modifierFlags: .command)
+        launchWithSample(["-pretendHardwareKeyboard"])
+        pressKey("o", .command)
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 15), "Command-O should open the file picker")
     }
 
@@ -263,7 +235,7 @@ final class ReadingUITests: XCTestCase {
         try audit("start")
         openSample()
         try audit("document")
-        app.typeKey("t", modifierFlags: [.command, .shift])
+        pressKey("t", [.command, .shift])
         sleep(1)
         try audit("one item at a time")
     }

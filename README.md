@@ -57,7 +57,7 @@ The document screen shows only the document, nothing else. It opens in **Text** 
 
 On iPhone and iPad, swipe up or down with the rotor set to Lines, Words or Characters. With a keyboard connected, the arrow keys work the same way as on a Mac, and no on-screen keyboard appears.
 
-Tab and Shift-Tab leave the document on Mac. On iPhone and iPad, Tab leaves it.
+Tab and Shift-Tab leave the document.
 
 Commands live in the **Document** menu in the menu bar (VO-M, then move to Document) and in the "Read aloud and navigate" toolbar button.
 
