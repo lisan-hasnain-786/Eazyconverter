@@ -185,11 +185,14 @@ struct DocumentView: View {
         // A plain column, not a table, so VoiceOver reads item by item with
         // VO-Right Arrow and never asks you to interact with a table or list.
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(doc.blocks.enumerated()), id: \.element.id) { index, block in
-                    if !isPageMarker(block) {
-                        row(block, index).padding(.horizontal)
-                    }
+            // VoiceOver's heading command can't search the rows of a LazyVStack, so load them
+            // all where that's quick. It costs about 3 ms a block with VoiceOver on, which would
+            // freeze a very long document. There, Command-Shift-H lists the headings.
+            Group {
+                if doc.blocks.count <= 500 {
+                    VStack(alignment: .leading, spacing: 10) { macRows }
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 10) { macRows }
                 }
             }
             .padding(.vertical)
@@ -210,6 +213,16 @@ struct DocumentView: View {
         }
         #endif
     }
+
+    #if os(macOS)
+    private var macRows: some View {
+        ForEach(Array(doc.blocks.enumerated()), id: \.element.id) { index, block in
+            if !isPageMarker(block) {
+                row(block, index).padding(.horizontal)
+            }
+        }
+    }
+    #endif
 
     private func isPageMarker(_ block: Block) -> Bool {
         if case .pageMarker = block.kind { return true }
