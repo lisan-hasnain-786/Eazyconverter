@@ -8,20 +8,33 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Try
+      - name: Try VoiceOver in the simulator
         continue-on-error: true
         run: |
           id="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name == "iPad (A16)")] | last | .udid')"
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true
           xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" -b | tail -1
           open -a Simulator
-          root="$(xcrun simctl getenv "$id" SIMULATOR_ROOT || true)"; echo "root $root"
-          find "$root" -maxdepth 6 -iname "*VoiceOver*" 2>/dev/null | head -20
-          for k in FullKeyboardAccessEnabled VoiceOverTouchEnabled; do xcrun simctl spawn "$id" defaults read com.apple.Accessibility $k || true; done
-          xcrun simctl spawn "$id" defaults write com.apple.Accessibility FullKeyboardAccessEnabled -bool true
-          xcrun simctl spawn "$id" notifyutil -p com.apple.accessibility.cache.fullkeyboardaccess || true
-          xcodebuild test -project eazyConverter.xcodeproj -scheme eazyConverter -destination "id=$id" \
-            -only-testing:eazyConverterUITests/ReadingUITests/testProbeTabThrough \
-            -only-testing:eazyConverterUITests/ReadingUITests/testReadingOrder \
-            -only-testing:eazyConverterTests/ConversionTests/testVoiceOverCanJumpToHeadingsAndTables \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" 2>&1 | grep -vE "^ *(cd|export|/Applications)|builtin" | tail -400
+          S="xcrun simctl spawn $id"
+          $S launchctl list | grep -iE "voice|access" || true
+          xcrun simctl listapps "$id" | grep -i voiceover || true
+          root="$(xcrun simctl getenv "$id" SIMULATOR_ROOT)"; ls "$root/System/Library/CoreServices/VoiceOverTouch.app"; ls "$root/System/Library/LaunchDaemons" | grep -iE "voice|access|vot"
+          for d in com.apple.Accessibility com.apple.VoiceOverTouch; do
+            $S defaults write $d VoiceOverTouchEnabled -bool true
+            $S defaults write $d VoiceOverTouchEnabledByiTunes -bool true
+            $S defaults write $d VOTShowCaptionPanel -bool true
+            $S defaults write $d VoiceOverTouchCaptionPanelEnabled -bool true
+            $S defaults write $d VoiceOverTouchUsageConfirmed -bool true
+          done
+          $S notifyutil -p com.apple.accessibility.voiceover.status || true
+          $S launchctl kickstart -k system/com.apple.VoiceOverTouch || true
+          xcrun simctl launch "$id" com.apple.VoiceOverTouch || true
+          ($S "$root/System/Library/CoreServices/VoiceOverTouch.app/VoiceOverTouch" > vot.txt 2>&1 &) ; sleep 15
+          head -20 vot.txt; $S launchctl list | grep -iE "voice" || true; pgrep -fl VoiceOverTouch || echo "no VoiceOverTouch process"
+          xcodebuild build-for-testing -project eazyConverter.xcodeproj -scheme eazyConverter -destination "id=$id" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" 2>&1 | tail -2
+          ($S log stream --level debug --predicate 'process == "VoiceOverTouch"' > votlog.txt 2>&1 &)
+          (for i in $(seq 1 25); do sleep 3; xcrun simctl io "$id" screenshot "shot$i.png" >/dev/null 2>&1; done) &
+          xcodebuild test-without-building -project eazyConverter.xcodeproj -scheme eazyConverter -destination "id=$id" \
+            -only-testing:eazyConverterUITests/ReadingUITests/testProbeVoiceOver 2>&1 | grep -E "VOSTATE|VOMARK|Test Case|error"
+          wc -l votlog.txt; grep -iE "speak|speech|utter|output|announce" votlog.txt | cut -c1-260 | head -80; pgrep -fl VoiceOverTouch || echo "no VoiceOverTouch process"
+          swiftc ocr.swift -o ocr && ./ocr shot*.png

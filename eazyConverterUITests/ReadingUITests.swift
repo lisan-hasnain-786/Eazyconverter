@@ -243,6 +243,14 @@ final class ReadingUITests: XCTestCase {
     #endif
 
     #if os(iOS)
+func testProbeVoiceOver() {
+        launchWithSample(["-pretendHardwareKeyboard"])
+        print("VOSTATE \(UIAccessibility.isVoiceOverRunning)")
+        for i in 1...12 {
+            app.typeKey(i < 6 ? .downArrow : .rightArrow, modifierFlags: i < 6 ? [] : [.control, .option])
+            sleep(3); print("VOMARK \(i) \(Date())")
+        }
+    }
     func testProbeTabThrough() {
         func tour(_ name: String, _ n: Int) {
             for i in 1...n {
