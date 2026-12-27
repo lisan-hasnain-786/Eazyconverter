@@ -90,7 +90,7 @@ end tell"""
     step("down after it", key(DOWN), 3)
     step("to the end", key(DOWN,"command"), 3)
     for i in range(2): step(f"previous table, held {i+1}", held(17), 3)
-    print(subprocess.run("log show --last 3m --predicate 'process == \"eazyConverter\" AND eventMessage CONTAINS \"ROTOR\"' --style compact",shell=True,capture_output=True,text=True).stdout, flush=True)
+    print(subprocess.run("sudo find ~/Library/Containers -name rotor.txt -exec cat {} +",shell=True,capture_output=True,text=True), flush=True)
     sys.exit()
 if sys.argv[1] == "reading":
     for i in range(12): step(f"down arrow {i+1}", key(DOWN), 3)
