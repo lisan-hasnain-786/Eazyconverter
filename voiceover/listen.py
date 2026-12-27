@@ -69,11 +69,28 @@ if sys.argv[1].startswith("items"):
     step("Command-Shift-T, back to text", key("t","command shift"), 4); front()
     sys.exit()
 if sys.argv[1] == "jumps":
+    def held(code):
+        return f"""tell application "System Events"
+key down control
+key down option
+key down command
+key down shift
+delay 0.1
+key code {code}
+delay 0.1
+key up shift
+key up command
+key up option
+key up control
+end tell"""
     front(); step("to the end", key(DOWN,"command"), 3)
-    for i in range(4): step(f"previous heading {i+1}", key(4,VO+" command shift"), 3)
+    for i in range(3): step(f"previous heading, code {i+1}", key(4,VO+" command shift"), 3)
+    step("to the end", key(DOWN,"command"), 3)
+    for i in range(4): step(f"previous heading, held {i+1}", held(4), 3)
     step("down after it", key(DOWN), 3)
     step("to the end", key(DOWN,"command"), 3)
-    for i in range(2): step(f"previous table {i+1}", key(17,VO+" command shift"), 3)
+    for i in range(2): step(f"previous table, held {i+1}", held(17), 3)
+    print(subprocess.run("log show --last 3m --predicate 'process == \"eazyConverter\" AND eventMessage CONTAINS \"ROTOR\"' --style compact",shell=True,capture_output=True,text=True).stdout, flush=True)
     sys.exit()
 if sys.argv[1] == "reading":
     for i in range(12): step(f"down arrow {i+1}", key(DOWN), 3)
