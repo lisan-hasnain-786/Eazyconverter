@@ -1,9 +1,9 @@
 name: VoiceOver check
 on:
   push:
-    branches: [voiceover-check]
+    branches: [voiceover-check-2]
 concurrency:
-  group: voiceover
+  group: voiceover2
   cancel-in-progress: true
 jobs:
   voiceover:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [reading, controls, items, items-plain]
+        app: [jumps]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
