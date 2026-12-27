@@ -102,41 +102,37 @@ final class ReadingUITests: XCTestCase {
     #if os(iOS)
     /// Finds out which key presses reach the app, and when.
     func testKeyDiagnosis() {
-        launch()
-        _ = app.buttons["Type or paste text"].firstMatch.waitForExistence(timeout: 20)
-        app.typeKey("o", modifierFlags: .command)
-        print("DIAG start, Command-O: \(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8))")
-
-        launch()
-        press(app.buttons["Type or paste text"].firstMatch)
-        sleep(1)
-        press(app.buttons["Cancel"].firstMatch)
-        sleep(1)
-        app.typeKey("o", modifierFlags: .command)
-        print("DIAG start after a cancelled sheet, Command-O: \(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8))")
-
-        for (name, arguments) in [("no text focus", ["-openSampleDocument"]), ("text focus", ["-openSampleDocument", "-pretendHardwareKeyboard"])] {
-            for (key, flags, look) in [("t", XCUIElement.KeyModifierFlags([.command, .shift]), "Plant the beans."),
-                                       ("u", [.command, .shift], "Type or paste text"),
-                                       ("h", [.command, .shift], "Tools, heading level 2"),
-                                       ("s", [.command, .shift], "Save as PDF…"),
-                                       ("o", [.command], "Cancel")] {
-                launch(arguments)
-                _ = documentText.waitForExistence(timeout: 10)
-                sleep(2)
-                app.typeKey(key, modifierFlags: flags)
-                let found = app.descendants(matching: .any)[look].firstMatch.waitForExistence(timeout: 5)
-                print("DIAG document, \(name), \(key): \(found)")
+        // Control: does Command reach any app here? Command-A then a letter replaces the text.
+        for round in 1...2 {
+            launch()
+            press(app.buttons["Type or paste text"].firstMatch)
+            let editor = app.textViews["Text"].firstMatch
+            _ = editor.waitForExistence(timeout: 10)
+            press(editor)
+            editor.typeText("hello")
+            app.typeKey("a", modifierFlags: .command)
+            app.typeKey("x", modifierFlags: [])
+            print("DIAG control \(round), typeKey Command-A then x: \(editor.value as? String ?? "nil")")
+            XCUIElement.perform(withKeyModifiers: .command) { app.typeKey("a", modifierFlags: []) }
+            app.typeKey("y", modifierFlags: [])
+            print("DIAG control \(round), held Command-A then y: \(editor.value as? String ?? "nil")")
+            app.typeKey(.return, modifierFlags: .command)
+            print("DIAG control \(round), Command-Return opens: \(documentText.waitForExistence(timeout: 4))")
+        }
+        for (key, flags, look) in [("o", XCUIElement.KeyModifierFlags([.command]), "Cancel"),
+                                   ("t", [.command, .shift], "Plant the beans."),
+                                   ("h", [.command, .shift], "Tools, heading level 2")] {
+            launch(["-openSampleDocument", "-pretendHardwareKeyboard"])
+            _ = documentText.waitForExistence(timeout: 10)
+            sleep(2)
+            app.typeKey(key, modifierFlags: flags)
+            let found = app.descendants(matching: .any)[look].firstMatch
+            print("DIAG document, typeKey \(key): \(found.waitForExistence(timeout: 4))")
+            if !found.exists {
+                XCUIElement.perform(withKeyModifiers: flags) { app.typeKey(key, modifierFlags: []) }
+                print("DIAG document, held \(key): \(found.waitForExistence(timeout: 4))")
             }
         }
-        launch(["-pretendHardwareKeyboard"])
-        openSample()
-        app.typeKey("a", modifierFlags: .command)
-        sleep(1)
-        print("DIAG after Command-A: copy offered \(app.menuItems["Copy"].exists), grabbers \(app.otherElements["com.apple.text.grabber.leading"].firstMatch.frame)")
-        app.typeKey(.tab, modifierFlags: [])
-        sleep(1)
-        print("DIAG after Tab: \(app.debugDescription.contains("Keyboard Focused"))")
     }
     #endif
 
