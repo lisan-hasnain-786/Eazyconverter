@@ -11,8 +11,25 @@ enum OCR {
     }
 
     static func cgImage(from data: Data) throws -> CGImage {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, [
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw OCRError.unreadableImage }
+
+        // Phone photos are usually stored sideways with a note saying how to turn them.
+        // Turn them upright, or text recognition reads them rotated.
+        let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let orientation = (info?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        let longestSide = [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight]
+            .compactMap { (info?[$0] as? NSNumber)?.intValue }.max() ?? 0
+        if orientation != 1, longestSide > 0,
+           let upright = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+               kCGImageSourceCreateThumbnailFromImageAlways: true,
+               kCGImageSourceCreateThumbnailWithTransform: true,
+               kCGImageSourceShouldCacheImmediately: true,
+               kCGImageSourceThumbnailMaxPixelSize: longestSide
+           ] as CFDictionary) {
+            return upright
+        }
+
+        guard let image = CGImageSourceCreateImageAtIndex(source, 0, [
                   kCGImageSourceShouldCacheImmediately: true
               ] as CFDictionary)
         else { throw OCRError.unreadableImage }

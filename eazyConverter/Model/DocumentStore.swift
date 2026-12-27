@@ -9,12 +9,24 @@ final class DocumentStore: ObservableObject {
     @Published var errorMessage: String?
 
     func open(_ url: URL) async {
+        await open(named: url.lastPathComponent) { try await Importer.load(from: url) }
+    }
+
+    /// Opens a picture chosen from the photo library.
+    func openPhoto(_ data: @escaping () async throws -> Data?) async {
+        await open(named: "photo") {
+            guard let data = try await data() else { throw OCR.OCRError.unreadableImage }
+            return try await Importer.load(photo: data)
+        }
+    }
+
+    private func open(named name: String, _ load: () async throws -> DocumentModel) async {
         isLoading = true
         errorMessage = nil
-        announce("Opening \(url.lastPathComponent)")
+        announce("Opening \(name)")
         defer { isLoading = false }
         do {
-            let doc = try await Importer.load(from: url)
+            let doc = try await load()
             document = doc
             let headings = doc.headings.count
             announce("\(doc.title) opened. \(headings) heading\(headings == 1 ? "" : "s"), \(doc.wordCount) words.")

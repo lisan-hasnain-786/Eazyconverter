@@ -1,5 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(iOS)
+import PhotosUI
+#endif
 
 struct ContentView: View {
     @StateObject private var store = DocumentStore()
@@ -9,6 +12,10 @@ struct ContentView: View {
     @State private var showImporter = false
     @State private var showPasteSheet = false
     @State private var showImageSheet = false
+    #if os(iOS)
+    @State private var showPhotos = false
+    @State private var pickedPhoto: PhotosPickerItem?
+    #endif
 
     @State private var exportFile: ExportFile?
     @State private var exportType: UTType = .data
@@ -27,13 +34,29 @@ struct ContentView: View {
                 } else {
                     WelcomeView(
                         open: { showImporter = true },
+                        photo: choosePhoto,
                         paste: { showPasteSheet = true }
                     )
                 }
             }
             .navigationTitle(store.document?.title ?? "eazyConverter")
+            #if os(iOS)
+            // A small title leaves the screen to the document.
+            .navigationBarTitleDisplayMode(store.document == nil ? .automatic : .inline)
+            #endif
             .toolbar { toolbarContent }
         }
+        #if os(iOS)
+        // The system's own picker: the app sees only the photo chosen, and needs no
+        // permission to the photo library.
+        .photosPicker(isPresented: $showPhotos, selection: $pickedPhoto, matching: .images,
+                      preferredItemEncoding: .current)
+        .onChange(of: pickedPhoto) { _, photo in
+            guard let photo else { return }
+            pickedPhoto = nil
+            Task { await store.openPhoto { try await photo.loadTransferable(type: Data.self) } }
+        }
+        #endif
         .fileImporter(isPresented: $showImporter, allowedContentTypes: Importer.openableTypes) { result in
             switch result {
             case .success(let url):
@@ -106,6 +129,11 @@ struct ContentView: View {
             }
         }
         ToolbarItemGroup(placement: .secondaryAction) {
+            #if os(iOS)
+            Button(action: choosePhoto) {
+                Label("Choose a photo", systemImage: "photo.on.rectangle")
+            }
+            #endif
             Button {
                 showPasteSheet = true
             } label: {
@@ -133,6 +161,13 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    /// On iPhone and iPad, photos live in the photo library, which the file picker can't open.
+    private func choosePhoto() {
+        #if os(iOS)
+        showPhotos = true
+        #endif
     }
 
     /// Leaves the document and erases it from memory.
@@ -168,8 +203,20 @@ func safeFileName(_ title: String) -> String {
 
 private struct WelcomeView: View {
     let open: () -> Void
+    let photo: () -> Void
     let paste: () -> Void
 
+    static let privacyPolicy = URL(string: "https://github.com/lisan-hasnain-786/Eazyconverter/blob/main/PRIVACY.md")!
+
+    #if os(iOS)
+    static let steps = [
+        "Choose Upload file to convert and pick a PDF, Word document, web page or text file. For a picture in your photo library, choose Choose a photo. A picture gets a description of what it shows, plus any text in it.",
+        "Read it with VoiceOver: set the rotor to Lines, Words or Characters, then swipe up or down. Set the rotor to Headings to jump between headings. With a keyboard, use the arrow keys.",
+        "To hear it read aloud, choose Read aloud and navigate, then Read aloud. With a keyboard, press Command-Shift-R. Press it again to pause.",
+        "To convert, choose Convert and save, then pick Word, PDF, web page, plain text or Markdown.",
+        "When you're done, choose Back to upload screen. Nothing is kept after that."
+    ]
+    #else
     static let steps = [
         "Choose Upload file to convert, or press Command-O, and pick a PDF, Word document, web page, text file or picture. A picture gets a description of what it shows, plus any text in it.",
         "Read it with the arrow keys. Up and Down move by line. Use the VoiceOver rotor, or Command-Shift-H, to jump to a heading.",
@@ -177,6 +224,7 @@ private struct WelcomeView: View {
         "To convert, choose Convert and save, or press Command-Shift-S, then pick Word, PDF, web page, plain text or Markdown.",
         "When you're done, choose Clear document. Nothing is kept after that."
     ]
+    #endif
 
     var body: some View {
         ScrollView {
@@ -197,6 +245,12 @@ private struct WelcomeView: View {
                         Label("Upload file to convert", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    #if os(iOS)
+                    Button(action: photo) {
+                        Label("Choose a photo", systemImage: "photo.on.rectangle")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    #endif
                     Button(action: paste) {
                         Label("Type or paste text", systemImage: "doc.text")
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -222,6 +276,7 @@ private struct WelcomeView: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityHeading(.h2)
                 Text("Everything happens on this device. The app has no internet access, collects nothing, and keeps nothing: files are held in memory only while open and are erased when you clear them or close the app.")
+                Link("Read the privacy policy on the web", destination: Self.privacyPolicy)
             }
             .padding()
             .frame(maxWidth: 640, alignment: .leading)

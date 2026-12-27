@@ -29,7 +29,7 @@ enum Importer {
     static func load(from url: URL) async throws -> DocumentModel {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        let data = try Data(contentsOf: url, options: [.uncached])
+        let data = try coordinatedData(at: url)
         let name = url.lastPathComponent
         let type = UTType(filenameExtension: url.pathExtension.lowercased())
 
@@ -39,6 +39,28 @@ enum Importer {
             if model.blocks.isEmpty { throw ImportError.noText }
             return model
         }.value
+    }
+
+    /// A picture from the photo library, already in memory.
+    static func load(photo data: Data) async throws -> DocumentModel {
+        try await Task.detached(priority: .userInitiated) {
+            var model = try readImage(data, fileName: "Photo")
+            model.language = Language.detect(model.plainText)
+            return model
+        }.value
+    }
+
+    /// Files in iCloud Drive and other cloud folders may still need downloading.
+    /// Coordinating the read waits until the whole file is on the device.
+    private static func coordinatedData(at url: URL) throws -> Data {
+        var coordinationError: NSError?
+        var result: Result<Data, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
+            result = Result { try Data(contentsOf: readable, options: [.uncached]) }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let result else { throw CocoaError(.fileReadUnknown) }
+        return try result.get()
     }
 
     static func parse(_ data: Data, fileName: String, type: UTType?) throws -> DocumentModel {

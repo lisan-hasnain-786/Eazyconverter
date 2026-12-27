@@ -346,7 +346,7 @@ struct OutlineSheet: View {
             .overlay {
                 if doc.headings.isEmpty {
                     ContentUnavailableView("No headings", systemImage: "list.bullet.indent",
-                                           description: Text("This document has no headings. Use the Pages rotor or read from the start."))
+                                           description: Text("This document has no headings. Read it from the start instead."))
                 }
             }
             .navigationTitle("Go to heading")
