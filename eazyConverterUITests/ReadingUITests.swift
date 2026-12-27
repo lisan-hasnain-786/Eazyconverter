@@ -244,29 +244,27 @@ final class ReadingUITests: XCTestCase {
 
     #if os(iOS)
 func testProbeVoiceOver() {
-        let vo: XCUIElement.KeyModifierFlags = [.control, .option]
         func mark(_ name: String) { print("VOMARK \(Date().timeIntervalSince1970) \(name)") }
-        func say(_ name: String, _ key: String, _ flags: XCUIElement.KeyModifierFlags = [], _ wait: UInt32 = 3) {
+        func swipe(_ name: String, _ dx: CGFloat) {
             mark(name)
-            if flags.isEmpty { app.typeKey(key, modifierFlags: []) } else { pressKey(key, flags) }
-            sleep(wait)
+            let mid = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            mid.press(forDuration: 0.01, thenDragTo: mid.withOffset(CGVector(dx: dx, dy: 0)), withVelocity: 2500, thenHoldForDuration: 0)
+            sleep(3)
         }
-        let down = XCUIKeyboardKey.downArrow.rawValue, right = XCUIKeyboardKey.rightArrow.rawValue, left = XCUIKeyboardKey.leftArrow.rawValue
+        let down = XCUIKeyboardKey.downArrow.rawValue
+        launch(); sleep(3)
+        let tutorial = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["OK"].firstMatch
+        if tutorial.waitForExistence(timeout: 5) { mark("close the system's VoiceOver introduction"); tutorial.tap(); sleep(3) }
         mark("start screen"); launch(); sleep(5)
-        for i in 1...10 { say("start screen, next \(i)", right, vo, 4) }
-        mark("open a document, keyboard connected"); launch(["-openSampleDocument", "-pretendHardwareKeyboard"]); sleep(6)
-        for i in 1...12 { say("down \(i)", down) }
-        say("top", XCUIKeyboardKey.upArrow.rawValue, .command)
-        for i in 1...3 { say("next heading \(i)", "h", [.control, .option, .command]) }
-        for i in 1...2 { say("previous heading \(i)", "h", [.control, .option, .command, .shift]) }
-        say("next table", "t", [.control, .option, .command])
-        say("typing x", "x")
-        for i in 1...6 { say("previous item \(i)", left, vo) }
-        say("Command-Shift-S", "s", [.command, .shift], 4)
-        for i in 1...4 { say("formats, next \(i)", right, vo) }
-        mark("open a document, touch only"); launch(["-openSampleDocument"]); sleep(6)
-        for i in 1...3 { say("touch only, next heading \(i)", "h", [.control, .option, .command]) }
-        mark("back to upload"); app.buttons["Back to upload screen"].firstMatch.tap(); sleep(6)
+        for i in 1...6 { swipe("start screen, swipe right \(i)", 180) }
+        mark("open a document"); launch(["-openSampleDocument", "-pretendHardwareKeyboard"]); sleep(8)
+        for i in 1...6 { mark("down \(i)"); app.typeKey(down, modifierFlags: []); sleep(3) }
+        for i in 1...4 { swipe("document, swipe left \(i)", -180) }
+        mark("Command-Shift-S"); pressKey("s", [.command, .shift]); sleep(4)
+        for i in 1...3 { swipe("formats, swipe right \(i)", 180) }
+        app.buttons["Cancel"].firstMatch.tap(); sleep(3)
+        mark("Command-Shift-T"); pressKey("t", [.command, .shift]); sleep(5)
+        for i in 1...4 { swipe("one item, swipe right \(i)", 180) }
         mark("end")
     }
     func testProbeTabThrough() {
