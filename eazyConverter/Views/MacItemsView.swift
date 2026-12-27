@@ -348,6 +348,8 @@ final class ItemElement: NSAccessibilityElement, NSAccessibilityElementProtocol 
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityParent() -> Any? { list }
+    // Not optional, because NSAccessibilityElementProtocol says so.
+    override func accessibilityIdentifier() -> String { "item \(index)" }
     override func accessibilityWindow() -> Any? { list?.window }
     override func accessibilityTopLevelUIElement() -> Any? { list?.window }
     override func accessibilityFrame() -> NSRect { list?.screenFrame(of: index) ?? .zero }
