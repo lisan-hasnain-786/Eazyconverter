@@ -3,7 +3,7 @@ import SwiftUI
 /// The document screen shows only the document. Everything else (read aloud,
 /// headings list, view switch) lives in the toolbar and the Document menu.
 /// - Text view: the whole document in one text area, read with the arrow keys.
-/// - Structure view: each block is its own VoiceOver item.
+/// - Structure view: each block is its own VoiceOver item (MacItemsView on Mac).
 struct DocumentView: View {
     enum Mode: Hashable { case text, structure }
 
@@ -18,6 +18,9 @@ struct DocumentView: View {
     @State private var selection: Block.ID?
     @State private var scrollTarget: Block.ID?
     @State private var showOutline = false
+    #if os(macOS)
+    @State private var itemJump: Int?
+    #endif
     @AccessibilityFocusState private var focusedBlock: Block.ID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -112,11 +115,15 @@ struct DocumentView: View {
         mode = mode == .text ? .structure : .text
         announce(mode == .text ? "Text view" : "One item at a time")
         if mode == .structure, let index {
+            #if os(macOS)
+            itemJump = index
+            #else
             scrollTarget = doc.blocks[index].id
             Task {
                 try? await Task.sleep(for: .milliseconds(900))
                 focusedBlock = doc.blocks[index].id
             }
+            #endif
         }
     }
 
@@ -146,16 +153,45 @@ struct DocumentView: View {
             }
         case .structure:
             selection = id
+            #if os(macOS)
+            itemJump = doc.blocks.firstIndex { $0.id == id }
+            #else
             scrollTarget = id
             Task {
                 try? await Task.sleep(for: .milliseconds(600))
                 focusedBlock = id
             }
+            #endif
         }
     }
 
     // MARK: Structure view
 
+    private func isPageMarker(_ block: Block) -> Bool {
+        if case .pageMarker = block.kind { return true }
+        return false
+    }
+
+    private func copy(_ block: Block) {
+        Pasteboard.copy(block.kind == .paragraph || block.isHeading ? block.text : block.spokenText)
+        announce("Copied")
+    }
+
+    #if os(macOS)
+    private var structureView: some View {
+        MacItemsView(
+            doc: doc,
+            beingRead: reader.currentIndex,
+            jump: $itemJump,
+            onMove: { index in
+                let id = doc.blocks[index].id
+                DispatchQueue.main.async { selection = id }
+            },
+            onRead: { reader.play(from: $0) },
+            onCopy: { copy(doc.blocks[$0]) }
+        )
+    }
+    #else
     private var structureView: some View {
         ScrollViewReader { proxy in
             structureList
@@ -179,25 +215,7 @@ struct DocumentView: View {
         }
     }
 
-    @ViewBuilder
     private var structureList: some View {
-        #if os(macOS)
-        // A plain column, not a table, so VoiceOver reads item by item with
-        // VO-Right Arrow and never asks you to interact with a table or list.
-        ScrollView {
-            // VoiceOver's heading command can't search the rows of a LazyVStack, so load them
-            // all where that's quick. It costs about 3 ms a block with VoiceOver on, which would
-            // freeze a very long document. There, Command-Shift-H lists the headings.
-            Group {
-                if doc.blocks.count <= 500 {
-                    VStack(alignment: .leading, spacing: 10) { macRows }
-                } else {
-                    LazyVStack(alignment: .leading, spacing: 10) { macRows }
-                }
-            }
-            .padding(.vertical)
-        }
-        #else
         List(selection: $selection) {
             ForEach(Array(doc.blocks.enumerated()), id: \.element.id) { index, block in
                 if !isPageMarker(block) {
@@ -211,22 +229,6 @@ struct DocumentView: View {
             reader.play(from: i)
             return .handled
         }
-        #endif
-    }
-
-    #if os(macOS)
-    private var macRows: some View {
-        ForEach(Array(doc.blocks.enumerated()), id: \.element.id) { index, block in
-            if !isPageMarker(block) {
-                row(block, index).padding(.horizontal)
-            }
-        }
-    }
-    #endif
-
-    private func isPageMarker(_ block: Block) -> Bool {
-        if case .pageMarker = block.kind { return true }
-        return false
     }
 
     private func row(_ block: Block, _ index: Int) -> some View {
@@ -249,21 +251,18 @@ struct DocumentView: View {
         }
     }
 
-    private func copy(_ block: Block) {
-        Pasteboard.copy(block.kind == .paragraph || block.isHeading ? block.text : block.spokenText)
-        announce("Copied")
-    }
-
     private func tableName(_ block: Block) -> String {
         if case .table(let rows, _) = block.kind {
             return "Table, \(rows.count) rows, \(rows.first?.count ?? 0) columns"
         }
         return "Table"
     }
+    #endif
 }
 
-// MARK: - Block rows
+// MARK: - Block rows (iPhone and iPad)
 
+#if os(iOS)
 struct BlockRow: View {
     let block: Block
     let isBeingRead: Bool
@@ -351,6 +350,8 @@ struct TableBlockView: View {
         }
     }
 }
+
+#endif
 
 // MARK: - Outline
 

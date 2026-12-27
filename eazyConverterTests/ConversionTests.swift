@@ -145,6 +145,66 @@ final class ConversionTests: XCTestCase {
         XCTAssertGreaterThan(text.length, 0)
     }
 
+    #if os(macOS)
+    /// The one-item view gives VoiceOver every item, with heading and table stops, forwards and back.
+    @MainActor
+    func testOneItemViewStopsAtHeadingsAndTables() throws {
+        let list = ItemListView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        list.load(document())
+        let elements = try XCTUnwrap(list.accessibilityChildren() as? [ItemElement])
+        XCTAssertEqual(elements.first?.accessibilityLabel(), "Garden plan")
+        XCTAssertEqual(elements[1].accessibilityValue() as? String, "Plant the beans in spring.")
+        /// Asks what VoiceOver asks when you press its next or previous command.
+        func stop(_ key: String, from element: ItemElement, back: Bool = false) -> Int? {
+            let question: [String: Any] = ["AXSearchKey": key, "AXDirection": back ? "AXDirectionPrevious" : "AXDirectionNext",
+                                           "AXResultsLimit": 1, "AXStartElement": element]
+            let answer = list.accessibilityAttributeValue(.init(rawValue: "AXUIElementsForSearchPredicate"), forParameter: question)
+            return (answer as? [ItemElement])?.first?.index
+        }
+        let last = try XCTUnwrap(elements.last)
+        XCTAssertEqual(stop("AXHeadingSearchKey", from: elements[1]), 2)
+        XCTAssertEqual(stop("AXHeadingSearchKey", from: elements[1], back: true), 0)
+        XCTAssertNil(stop("AXHeadingSearchKey", from: last))
+        XCTAssertNil(stop("AXHeadingLevel6SearchKey", from: elements[1]))
+        let table = try XCTUnwrap(stop("AXTableSearchKey", from: elements[1]))
+        XCTAssertEqual(elements[table].accessibilityRole(), .table)
+        XCTAssertEqual(elements[table].accessibilityLabel(), "Column headers: Plant, Month")
+        XCTAssertEqual(elements[table + 1].accessibilityValue() as? String, "Row 1 of 2. Plant: Beans, Month: April")
+        XCTAssertEqual(stop("AXTableSearchKey", from: last, back: true), table)
+    }
+
+    /// Switching views while reading aloud asks for an item before the list has a size.
+    @MainActor
+    func testOneItemViewWithNoSizeYet() {
+        let list = ItemListView(frame: .zero)
+        list.load(document())
+        list.beingRead = 1
+        XCTAssertNotNil(list.accessibilityVisibleChildren())
+        list.setFrameSize(NSSize(width: 500, height: 300))
+        XCTAssertGreaterThan(list.frame.height, 50)
+    }
+
+    /// A book-length document must open in the one-item view without a wait.
+    @MainActor
+    func testOneItemViewIsQuickWithALongDocument() throws {
+        let blocks = (1...10_000).map { Block(kind: $0 % 10 == 1 ? .heading(level: 2) : .paragraph, text: "Paragraph \($0) has a sentence or two in it, like most do in a book.") }
+        let list = ItemListView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let start = Date()
+        list.load(DocumentModel(title: "Book", sourceFileName: "book.txt", blocks: blocks))
+        let seconds = Date().timeIntervalSince(start)
+        print("LONG DOCUMENT: \(seconds) seconds")
+        // VoiceOver only gets the items nearby, and searches for the rest.
+        XCTAssertLessThan(list.accessibilityChildren()?.count ?? .max, 500)
+        let question: [String: Any] = ["AXSearchKey": "AXHeadingSearchKey", "AXDirection": "AXDirectionPrevious", "AXResultsLimit": 1]
+        let answer = list.accessibilityAttributeValue(.init(rawValue: "AXUIElementsForSearchPredicate"), forParameter: question)
+        let heading = try XCTUnwrap((answer as? [ItemElement])?.first)
+        XCTAssertEqual(heading.accessibilityLabel(), blocks[9_990].text)
+        XCTAssertTrue((list.accessibilityChildren() as? [ItemElement])?.contains { $0 === heading } ?? false)
+        XCTAssertNotEqual(list.accessibilityIndex(ofChild: heading), NSNotFound)
+        XCTAssertLessThan(seconds, 5)
+    }
+    #endif
+
     #if os(iOS)
     /// Headings must keep growing with the person's text size.
     @MainActor
