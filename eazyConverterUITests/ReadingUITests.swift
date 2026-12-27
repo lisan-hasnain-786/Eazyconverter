@@ -76,6 +76,9 @@ final class ReadingUITests: XCTestCase {
         #endif
     }
 
+    /// The name box in the system's save screen. Nothing in the app's own document screen is a text field.
+    private var fileNameField: XCUIElement { app.textFields.firstMatch }
+
     private func picture(_ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
@@ -176,11 +179,7 @@ final class ReadingUITests: XCTestCase {
         picture("convert")
         guard offered else { return }
         press(format)
-        #if os(macOS)
-        XCTAssertTrue(app.sheets.buttons["Cancel"].firstMatch.waitForExistence(timeout: 15), "The save panel should open")
-        #else
-        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 15), "The save screen should open")
-        #endif
+        XCTAssertTrue(fileNameField.waitForExistence(timeout: 20), "The system's save screen should open")
     }
 
     func testShortcutBackToUpload() {
@@ -221,9 +220,9 @@ final class ReadingUITests: XCTestCase {
         openSample()
         app.buttons["Convert and save"].firstMatch.tap()
         app.buttons["Save as Word document…"].firstMatch.tap()
-        sleep(5)
+        XCTAssertTrue(fileNameField.waitForExistence(timeout: 20), "The system's save screen should open")
+        XCTAssertEqual(fileNameField.value as? String, "Garden plan")
         picture("save-word")
-        print("SAVE SCREEN:\n\(app.debugDescription)")
     }
 
     func testLargestText() throws {
