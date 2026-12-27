@@ -34,7 +34,7 @@ You need Xcode 16 or later on macOS 14 or later. Builds for the App Store need X
 
 1. Open `eazyConverter.xcodeproj` in Xcode.
 2. Select the eazyConverter project in the navigator, then the eazyConverter target, then the "Signing & Capabilities" tab. Choose your team from the Team pop-up. A free personal Apple ID team works for running on your own devices.
-3. If Xcode says the bundle identifier is taken, change `io.github.raja763.eazyconverter` to something of your own, such as `com.yourname.eazyConverter`.
+3. If Xcode says the bundle identifier is taken, change `com.lisanhasnain.eazyconverter` to something of your own, such as `com.yourname.eazyConverter`.
 4. Choose a run destination with Control-Shift-0: "My Mac", an iPhone simulator, or your connected iPhone.
 5. Press Command-R to build and run.
 
