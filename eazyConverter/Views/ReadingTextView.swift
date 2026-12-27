@@ -220,10 +220,11 @@ struct ReadingTextView: NSViewRepresentable {
             tv.textStorage?.setAttributedString(reading.text)
             tv.setSelectedRange(NSRange(location: 0, length: 0))
             loaded = reading.text.string
-            sources = [("Headings", reading.headings), ("Tables", reading.tables), ("Pages", reading.pages)]
-                .filter { !$0.1.isEmpty }
-                .map { RotorSource(name: $0.0, marks: $0.1, textView: tv) }
-            tv.setAccessibilityCustomRotors(sources.map { NSAccessibilityCustomRotor(label: $0.name, itemSearchDelegate: $0) })
+            // System rotor types, not our own names, so VoiceOver's own commands for the
+            // next heading and next table work here too.
+            let rotors: [(NSAccessibilityCustomRotor.RotorType, [ReadingText.Mark])] = [(.heading, reading.headings), (.table, reading.tables)]
+            sources = rotors.filter { !$0.1.isEmpty }.map { RotorSource(type: $0.0, marks: $0.1, textView: tv) }
+            tv.setAccessibilityCustomRotors(sources.map { NSAccessibilityCustomRotor(rotorType: $0.type, itemSearchDelegate: $0) })
         }
 
         func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
@@ -261,14 +262,14 @@ struct ReadingTextView: NSViewRepresentable {
         }
     }
 
-    /// Feeds one VoiceOver custom rotor (Headings, Tables or Pages).
+    /// Feeds one VoiceOver rotor (headings or tables).
     final class RotorSource: NSObject, NSAccessibilityCustomRotorItemSearchDelegate {
-        let name: String
+        let type: NSAccessibilityCustomRotor.RotorType
         let marks: [ReadingText.Mark]
         weak var textView: NSTextView?
 
-        init(name: String, marks: [ReadingText.Mark], textView: NSTextView) {
-            self.name = name
+        init(type: NSAccessibilityCustomRotor.RotorType, marks: [ReadingText.Mark], textView: NSTextView) {
+            self.type = type
             self.marks = marks
             self.textView = textView
         }

@@ -11,6 +11,8 @@ for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/App
     done
   done
 done
+# Without this, pressing Control for VoiceOver's own keys brings up a Dictation question.
+defaults write com.apple.HIToolbox AppleDictationAutoEnable -bool false
 defaults write com.apple.VoiceOverTraining doNotShowSplashScreen -bool true
 defaults write com.apple.VoiceOver4/default SCREnableAppleScript -bool true
 sudo mkdir -p /private/var/db/Accessibility

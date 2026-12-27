@@ -12,6 +12,7 @@ def osa(s, t=40):
         return (r.stdout.strip() or ("ERR "+r.stderr.strip() if r.returncode else ""))
     except subprocess.TimeoutExpired: return "ERR timeout"
 
+import sys
 def step(what, action, secs=3):
     """Do something, then collect every different phrase VoiceOver says."""
     out = osa(f'''set heard to {{}}
@@ -62,18 +63,26 @@ step("Command-Up, top", key(UP,"command"), 3)
 for i in range(3): step(f"right arrow {i+1}", key(RIGHT), 1.5)
 step("Option-Right, word", key(RIGHT,"option"), 2)
 step("typing x", key("x"), 3)
-for i in range(3): step(f"next heading, VO-Command-H {i+1}", key("h",VO+" command"), 3)
+step("top again", key(UP,"command"), 2)
+for i in range(4): step(f"next heading, VO-Command-H {i+1}", key("h",VO+" command"), 3)
+step("previous heading", key("h",VO+" command shift"), 3)
 step("next table, VO-Command-T", key("t",VO+" command"), 3)
+step("down arrow after the table jump", key(DOWN), 3)
 step("open rotor, VO-U", key("u",VO), 3)
-for i in range(4): step(f"rotor right {i+1}", key(RIGHT), 2)
-step("rotor down", key(DOWN), 2)
-step("rotor return", key(RET), 3); front()
+for i in range(4): step(f"rotor right {i+1}", key(RIGHT), 1.5)
+step("rotor down", key(DOWN), 1.5)
+step("rotor escape", key(ESC), 2); front()
 step("Tab leaves the text", key(TAB), 3); front()
-step("arrow after Tab", key(DOWN), 2)
+step("Tab again", key(TAB), 3); front()
 step("Command-Shift-S", key("s","command shift"), 4); front()
 for i in range(6): step(f"formats, VO right {i+1}", key(RIGHT,VO), 2)
+step("formats, Tab", key(TAB), 2); front()
 step("escape", key(ESC), 3); front()
-step("toolbar: VO-M menu bar skipped, VO-Shift-Up stop interacting", key(UP,VO+" shift"), 3)
-for i in range(12): step(f"window, VO left {i+1}", key(LEFT,VO), 2)
-for i in range(14): step(f"window, VO right {i+1}", key(RIGHT,VO), 2)
-front()
+step("Command-Shift-H", key("h","command shift"), 4); front()
+step("down in list", key(DOWN), 2)
+step("escape", key(ESC), 3); front()
+step("stop interacting", key(UP,VO+" shift"), 2)
+for i in range(6):
+    if "toolbar" in step(f"window, VO left {i+1}", key(LEFT,VO), 1.5): break
+step("into the toolbar", key(DOWN,VO+" shift"), 2)
+for i in range(10): step(f"toolbar, VO right {i+1}", key(RIGHT,VO), 1.5)
