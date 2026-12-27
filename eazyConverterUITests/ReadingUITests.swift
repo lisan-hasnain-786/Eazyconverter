@@ -179,7 +179,9 @@ final class ReadingUITests: XCTestCase {
         picture("convert")
         guard offered else { return }
         press(format)
-        XCTAssertTrue(fileNameField.waitForExistence(timeout: 20), "The system's save screen should open")
+        let saveScreen = fileNameField.waitForExistence(timeout: 20)
+        if !saveScreen { print("NO SAVE SCREEN:\n\(app.debugDescription)") }
+        XCTAssertTrue(saveScreen, "The system's save screen should open")
     }
 
     func testShortcutBackToUpload() {
@@ -220,7 +222,9 @@ final class ReadingUITests: XCTestCase {
         openSample()
         app.buttons["Convert and save"].firstMatch.tap()
         app.buttons["Save as Word document…"].firstMatch.tap()
-        XCTAssertTrue(fileNameField.waitForExistence(timeout: 20), "The system's save screen should open")
+        let saveScreen = fileNameField.waitForExistence(timeout: 20)
+        if !saveScreen { print("NO SAVE SCREEN:\n\(app.debugDescription)") }
+        XCTAssertTrue(saveScreen, "The system's save screen should open")
         XCTAssertEqual(fileNameField.value as? String, "Garden plan")
         picture("save-word")
     }
