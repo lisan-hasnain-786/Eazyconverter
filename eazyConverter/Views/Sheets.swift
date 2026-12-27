@@ -104,8 +104,8 @@ struct TextToImageSheet: View {
             .fileExporter(isPresented: $showExporter, document: exportFile, contentType: .png,
                           defaultFilename: safeFileName(title)) { result in
                 switch result {
-                case .success(let url): announce("Picture saved as \(url.lastPathComponent)")
-                case .failure: announce("The picture wasn't saved")
+                case .success(let url): announceAfterClosing("Picture saved as \(url.lastPathComponent)")
+                case .failure: announceAfterClosing("The picture wasn't saved")
                 }
                 exportFile = nil
             }
