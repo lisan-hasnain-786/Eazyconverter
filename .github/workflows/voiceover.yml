@@ -12,17 +12,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [before, after]
+        app: [reading, controls]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Build
         continue-on-error: true
         run: |
-          if [ "${{ matrix.app }}" = before ]; then
-            git fetch -q --depth 1 origin iphone-ipad-ready
-            git checkout -q FETCH_HEAD -- eazyConverter
-          fi
           xcodebuild -project eazyConverter.xcodeproj -scheme eazyConverter -destination platform=macOS \
             -configuration Debug SYMROOT="$PWD/out" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" \
             ENABLE_HARDENED_RUNTIME=NO build | tail -3
@@ -31,4 +27,4 @@ jobs:
         run: bash voiceover/setup.sh
       - name: Listen
         continue-on-error: true
-        run: python3 voiceover/listen.py
+        run: python3 voiceover/listen.py ${{ matrix.app }}

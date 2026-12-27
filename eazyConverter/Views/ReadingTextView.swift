@@ -420,13 +420,13 @@ struct ReadingTextView: UIViewRepresentable {
             // Setting the text leaves the cursor at the end, so reading aloud would start there.
             tv.selectedRange = NSRange(location: 0, length: 0)
             loaded = reading.text.string
-            tv.accessibilityCustomRotors = [("Headings", reading.headings), ("Tables", reading.tables), ("Pages", reading.pages)]
-                .filter { !$0.1.isEmpty }
-                .map { name, marks in rotor(name, marks, tv) }
+            // System rotor types, so these are VoiceOver's own Headings and Tables, not a second pair.
+            let rotors: [(UIAccessibilityCustomRotor.SystemRotorType, [ReadingText.Mark])] = [(.heading, reading.headings), (.table, reading.tables)]
+            tv.accessibilityCustomRotors = rotors.filter { !$0.1.isEmpty }.map { type, marks in rotor(type, marks, tv) }
         }
 
-        private func rotor(_ name: String, _ marks: [ReadingText.Mark], _ tv: UITextView) -> UIAccessibilityCustomRotor {
-            UIAccessibilityCustomRotor(name: name) { [weak tv] predicate in
+        private func rotor(_ type: UIAccessibilityCustomRotor.SystemRotorType, _ marks: [ReadingText.Mark], _ tv: UITextView) -> UIAccessibilityCustomRotor {
+            UIAccessibilityCustomRotor(systemType: type) { [weak tv] predicate in
                 guard let tv else { return nil }
                 let forward = predicate.searchDirection == .next
                 var current = forward ? -1 : Int.max

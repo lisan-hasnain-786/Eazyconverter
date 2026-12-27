@@ -100,6 +100,51 @@ final class ConversionTests: XCTestCase {
         print("PHOTO DESCRIPTION: \(doc.blocks[1].text)")
     }
 
+    /// VoiceOver's own heading and table commands use rotors of the system types.
+    /// Under names of our own, VoiceOver says "Heading not found".
+    @MainActor
+    func testVoiceOverCanJumpToHeadingsAndTables() throws {
+        let reading = ReadingText(document())
+        let view = ReadingTextView(reading: reading, caret: .constant(0), jump: .constant(nil))
+        let coordinator = view.makeCoordinator()
+        let text = reading.text.string as NSString
+        #if os(iOS)
+        let tv = UITextView()
+        coordinator.load(reading, into: tv)
+        let rotors = try XCTUnwrap(tv.accessibilityCustomRotors)
+        XCTAssertEqual(rotors.map(\.systemRotorType), [.heading, .table])
+        func stops(_ rotor: UIAccessibilityCustomRotor) -> [String] {
+            var found: [String] = []
+            let search = UIAccessibilityCustomRotorSearchPredicate()
+            search.searchDirection = .next
+            search.currentItem = UIAccessibilityCustomRotorItemResult(targetElement: tv, targetRange: nil)
+            while let item = rotor.itemSearchBlock(search), let range = item.targetRange, found.count < 9 {
+                found.append(tv.text(in: range) ?? "")
+                search.currentItem = item
+            }
+            return found
+        }
+        #else
+        let tv = NSTextView()
+        coordinator.load(reading, into: tv)
+        let rotors = tv.accessibilityCustomRotors()
+        XCTAssertEqual(rotors.map(\.type), [.heading, .table])
+        func stops(_ rotor: NSAccessibilityCustomRotor) -> [String] {
+            var found: [String] = []
+            let search = NSAccessibilityCustomRotor.SearchParameters()
+            search.searchDirection = .next
+            while let item = rotor.itemSearchDelegate?.rotor(rotor, resultFor: search), found.count < 9 {
+                found.append(text.substring(with: item.targetRange))
+                search.currentItem = item
+            }
+            return found
+        }
+        #endif
+        XCTAssertEqual(stops(rotors[0]), ["Garden plan", "Tools"])
+        XCTAssertEqual(stops(rotors[1]).count, 1)
+        XCTAssertGreaterThan(text.length, 0)
+    }
+
     #if os(iOS)
     /// Headings must keep growing with the person's text size.
     @MainActor

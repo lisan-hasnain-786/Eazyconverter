@@ -1,7 +1,7 @@
 import XCTest
 
 /// Uses the app the way a keyboard or VoiceOver user does: by control names and keys.
-/// VoiceOver itself can't be automated, so these check the names, the focus and the keys it relies on.
+/// They don't run VoiceOver. They check the names, the focus and the keys it relies on.
 @MainActor
 final class ReadingUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -159,7 +159,13 @@ final class ReadingUITests: XCTestCase {
         XCTAssertTrue(listed, "Command-Shift-H should list the headings")
         picture("headings")
         guard listed else { print("HEADINGS, app state \(app.state.rawValue):\n\(app.debugDescription.prefix(6000))"); return }
+        #if os(macOS)
+        // Keys only: Down Arrow to the second heading, then Return.
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        #else
         press(heading)
+        #endif
         XCTAssertTrue(documentText.waitForExistence(timeout: 5))
         sleep(2)
         openReadMenu()
@@ -180,12 +186,21 @@ final class ReadingUITests: XCTestCase {
 
     func testShortcutConvert() {
         launchWithSample(["-pretendHardwareKeyboard"])
+        #if os(macOS)
+        let format = app.staticTexts["PDF"].firstMatch
+        #else
         let format = app.buttons["Save as PDF…"].firstMatch
+        #endif
         let offered = press("s", [.command, .shift], shows: format)
         XCTAssertTrue(offered, "Command-Shift-S should offer the formats")
         picture("convert")
         guard offered else { return }
+        #if os(macOS)
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        #else
         press(format)
+        #endif
         XCTAssertTrue(saveScreenOpens(), "The system's save screen should open")
     }
 
@@ -239,6 +254,23 @@ final class ReadingUITests: XCTestCase {
         openSample()
         picture("largest-text-document")
         try audit("document, largest text")
+    }
+    #endif
+
+    #if os(iOS)
+    /// VoiceOver swipes follow this order: each heading before what it introduces.
+    func testReadingOrder() {
+        launch()
+        XCTAssertTrue(app.buttons["Upload file to convert"].firstMatch.waitForExistence(timeout: 20))
+        let screen = app.debugDescription
+        print("ORDER start:\n\(screen)")
+        var last = screen.startIndex
+        for name in ["Upload file to convert", "Choose a photo", "Type or paste text", "Opens", "Saves as"] {
+            guard let found = screen.range(of: "label: '\(name)'", range: last..<screen.endIndex) else {
+                XCTFail("\(name) is missing or out of order"); return
+            }
+            last = found.upperBound
+        }
     }
     #endif
 
