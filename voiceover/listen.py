@@ -93,4 +93,4 @@ for vo in ["VoiceOver on","VoiceOver off"]:
         subprocess.run(["pkill","-x","VoiceOver"]); subprocess.run("launchctl bootout gui/$(id -u)/com.apple.VoiceOver",shell=True,capture_output=True); time.sleep(4)
         print("VO running:", subprocess.run(["pgrep","-x","VoiceOver"],capture_output=True,text=True).stdout)
     for n in [150, 400]:
-        for slim in ["","r","rf","rm","rb","rn"]: go(vo, slim, n)
+        for slim in ["","r","rf","rm","t","rt","rnt"]: go(vo, slim, n)

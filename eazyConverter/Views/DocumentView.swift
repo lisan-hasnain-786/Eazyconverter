@@ -312,12 +312,12 @@ struct BlockRow: View {
                 .font(headingFont(level))
                 .bold()
                 .padding(.top, level <= 2 ? 8 : 4)
-                .textSelection(.enabled)
+                .modifier(MaybeSelect())
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHeading(AccessibilityHeadingLevel(level: level))
         case .paragraph:
             Text(block.text)
-                .textSelection(.enabled)
+                .modifier(MaybeSelect())
         case .listItem(let ordered, let number, let depth):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(ordered ? "\(number)." : "•")
@@ -330,7 +330,7 @@ struct BlockRow: View {
         case .code:
             Text(block.text)
                 .font(.system(.body, design: .monospaced))
-                .textSelection(.enabled)
+                .modifier(MaybeSelect())
                 .accessibilityLabel("Code. " + block.text)
         case .pageMarker(let page):
             Text("Page \(page)")
@@ -501,5 +501,11 @@ struct DocumentMenu: View {
         Button("Convert and save…") { commands?.convert() }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(commands == nil)
+    }
+}
+
+struct MaybeSelect: ViewModifier {
+    func body(content: Content) -> some View {
+        if (UserDefaults.standard.string(forKey: "slim") ?? "").contains("t") { content } else { content.textSelection(.enabled) }
     }
 }
