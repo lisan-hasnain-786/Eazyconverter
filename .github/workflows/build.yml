@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main, iphone-ipad-ready]
+    branches: [main]
   pull_request:
 
 jobs:
