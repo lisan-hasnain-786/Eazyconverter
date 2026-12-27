@@ -123,7 +123,7 @@ extension Block {
     }
 }
 
-private enum Fonts {
+enum Fonts {
     #if os(iOS)
     static var body: UIFont { .preferredFont(forTextStyle: .body) }
     static var caption: UIFont { .preferredFont(forTextStyle: .footnote) }

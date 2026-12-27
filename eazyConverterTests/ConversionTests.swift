@@ -145,6 +145,47 @@ final class ConversionTests: XCTestCase {
         XCTAssertGreaterThan(text.length, 0)
     }
 
+    #if os(macOS)
+    /// The one-item view gives VoiceOver every item, with heading and table stops, forwards and back.
+    @MainActor
+    func testOneItemViewStopsAtHeadingsAndTables() throws {
+        let list = ItemListView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        list.load(document())
+        let elements = try XCTUnwrap(list.accessibilityChildren() as? [ItemElement])
+        XCTAssertEqual(elements.first?.accessibilityLabel(), "Garden plan")
+        XCTAssertEqual(elements[1].accessibilityValue() as? String, "Plant the beans in spring.")
+        let rotors = elements[1].accessibilityCustomRotors()
+        XCTAssertEqual(rotors.map(\.type), [.heading, .table])
+
+        func stop(_ rotor: NSAccessibilityCustomRotor, from element: ItemElement, _ way: NSAccessibilityCustomRotor.SearchDirection) -> Int? {
+            let search = NSAccessibilityCustomRotor.SearchParameters()
+            search.searchDirection = way
+            search.currentItem = NSAccessibilityCustomRotor.ItemResult(targetElement: element)
+            return (rotor.itemSearchDelegate?.rotor(rotor, resultFor: search)?.targetElement as? ItemElement)?.index
+        }
+        let last = try XCTUnwrap(elements.last)
+        XCTAssertEqual(stop(rotors[0], from: elements[1], .next), 2)
+        XCTAssertEqual(stop(rotors[0], from: elements[1], .previous), 0)
+        XCTAssertNil(stop(rotors[0], from: last, .next))
+        let table = try XCTUnwrap(stop(rotors[1], from: elements[1], .next))
+        XCTAssertEqual(elements[table].accessibilityValue() as? String, "Column headers: Plant, Month")
+        XCTAssertEqual(stop(rotors[1], from: last, .previous), table)
+    }
+
+    /// A book-length document must open in the one-item view without a wait.
+    @MainActor
+    func testOneItemViewIsQuickWithALongDocument() {
+        let blocks = (1...10_000).map { Block(kind: $0 % 10 == 1 ? .heading(level: 2) : .paragraph, text: "Paragraph \($0) has a sentence or two in it, like most do in a book.") }
+        let list = ItemListView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let start = Date()
+        list.load(DocumentModel(title: "Book", sourceFileName: "book.txt", blocks: blocks))
+        let seconds = Date().timeIntervalSince(start)
+        print("LONG DOCUMENT: \(seconds) seconds")
+        XCTAssertEqual(list.accessibilityChildren()?.count, 10_000)
+        XCTAssertLessThan(seconds, 5)
+    }
+    #endif
+
     #if os(iOS)
     /// Headings must keep growing with the person's text size.
     @MainActor

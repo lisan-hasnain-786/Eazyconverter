@@ -67,7 +67,7 @@ To start reading aloud from where the cursor is, press Command-Shift-R.
 
 ## One item at a time
 
-Choose "Switch between text and one item at a time" from the Document menu (Command-Shift-T). On Mac this is a plain column, not a table, so you read item by item with VO-Right Arrow and never have to interact with it. Every heading, paragraph, list item and table row is its own VoiceOver element.
+Choose "Switch between text and one item at a time" from the Document menu (Command-Shift-T). On Mac this is a plain column, not a table, so you read item by item with VO-Right Arrow and never have to interact with it. Every heading, paragraph, list item and table row is its own VoiceOver element. VoiceOver's commands for the next and previous heading (VO-Command-H, VO-Shift-Command-H) and table (VO-Command-T, VO-Shift-Command-T) work here too, however long the document is. Without VoiceOver, the arrow keys move from item to item and Return reads aloud from there.
 
 Headings are real headings with levels 1 to 6. On iPhone, set the rotor to Headings and swipe up or down. On Mac, press VO-U and pick the Headings rotor, or choose "Go to heading" (Command-Shift-H).
 
