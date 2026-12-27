@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [jumps]
+        app: [jumps, items, items-plain]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

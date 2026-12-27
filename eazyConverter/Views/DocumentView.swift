@@ -107,8 +107,17 @@ struct DocumentView: View {
     }
 
     private func toggleView() {
+        // Go on from the same place in the new view.
+        let index = startIndex ?? doc.blocks.firstIndex { !isPageMarker($0) }
         mode = mode == .text ? .structure : .text
         announce(mode == .text ? "Text view" : "One item at a time")
+        if mode == .structure, let index {
+            scrollTarget = doc.blocks[index].id
+            Task {
+                try? await Task.sleep(for: .milliseconds(900))
+                focusedBlock = doc.blocks[index].id
+            }
+        }
     }
 
     private var startIndex: Int? {
