@@ -77,18 +77,20 @@ if V == "text":
 def opened(*a):
     subprocess.run(["pkill","-x","eazyConverter"]); time.sleep(3)
     step("open "+" ".join(a), f'do shell script "open -a " & quoted form of "{app}" & " --args {" ".join(a)} -openSampleDocument YES"', 8); front()
-opened("-x","1")
-step("Command-Shift-T", key("t","command shift"), 5)
-for i in range(4): step(f"next heading {i+1}", key(4,VO+" command"), 2.5)
-for i in range(3): step(f"previous heading {i+1}", shifted(4), 2.5)
-step("next table", key(17,VO+" command"), 3)
-step("VO right", key(RIGHT,VO), 2)
-step("next table again", key(17,VO+" command"), 2.5)
-step("VO right", key(RIGHT,VO), 2); step("VO right", key(RIGHT,VO), 2)
-step("previous table", shifted(17), 2.5)
-for v in [100, 700, 2000]:
-    opened("-bigSample", str(v))
-    step("Command-Shift-T", key("t","command shift"), 12)
-    print("TIME", subprocess.run("sudo find ~/Library/Containers -name switch.txt -exec cat {} + -delete",shell=True,capture_output=True,text=True).stdout, flush=True)
-    step("next heading", key(4,VO+" command"), 5)
-    step("next heading", key(4,VO+" command"), 5)
+def timing(tag):
+    r=subprocess.run("f=$(sudo find ~/Library/Containers -name switch.txt); cat \"$f\"; sudo rm -f \"$f\"",shell=True,capture_output=True,text=True)
+    print("TIME", tag, r.stdout, flush=True)
+def go(vo, slim, n):
+    subprocess.run(["pkill","-x","eazyConverter"]); time.sleep(1.5)
+    osa(f'do shell script "open -a " & quoted form of "{app}" & " --args -bigSample {n} -slim x{slim} -openSampleDocument YES"'); time.sleep(6)
+    osa(key("t","command shift"))
+    for i in range(25):
+        time.sleep(1)
+        if subprocess.run("sudo find ~/Library/Containers -name switch.txt",shell=True,capture_output=True,text=True).stdout.strip(): break
+    timing(f"{vo} slim={slim} parts={n}")
+for vo in ["VoiceOver on","VoiceOver off"]:
+    if vo.endswith("off"):
+        subprocess.run(["pkill","-x","VoiceOver"]); subprocess.run("launchctl bootout gui/$(id -u)/com.apple.VoiceOver",shell=True,capture_output=True); time.sleep(4)
+        print("VO running:", subprocess.run(["pgrep","-x","VoiceOver"],capture_output=True,text=True).stdout)
+    for n in [150, 400]:
+        for slim in ["","r","rf","rm","rb","rn"]: go(vo, slim, n)

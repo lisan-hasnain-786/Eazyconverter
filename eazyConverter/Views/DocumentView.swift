@@ -20,6 +20,7 @@ struct DocumentView: View {
     @State private var showOutline = false
     @AccessibilityFocusState private var focusedBlock: Block.ID?
     @Namespace private var tableStarts
+    private var slim: String { UserDefaults.standard.string(forKey: "slim") ?? "" }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -113,7 +114,7 @@ struct DocumentView: View {
         let began = Date()
         mode = mode == .text ? .structure : .text
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            try? "SWITCH \(Date().timeIntervalSince(began)) blocks \(doc.blocks.count)".write(toFile: NSTemporaryDirectory() + "switch.txt", atomically: true, encoding: .utf8)
+            try? "SWITCH \(slim) \(Date().timeIntervalSince(began)) blocks \(doc.blocks.count)".write(toFile: NSTemporaryDirectory() + "switch.txt", atomically: true, encoding: .utf8)
         }
         announce(mode == .text ? "Text view" : "One item at a time")
         if mode == .structure, let index {
@@ -163,6 +164,7 @@ struct DocumentView: View {
 
     private var structureView: some View {
         ScrollViewReader { proxy in
+            Group { if slim.contains("r") { structureList } else {
             structureList
                 .accessibilityRotor(.headings) {
                     ForEach(doc.headings) { h in
@@ -178,6 +180,7 @@ struct DocumentView: View {
                         #endif
                     }
                 }
+            } }
                 .onChange(of: reader.currentIndex) { _, index in
                     guard let index, doc.blocks.indices.contains(index) else { return }
                     scroll(proxy, to: doc.blocks[index].id)
@@ -227,6 +230,31 @@ struct DocumentView: View {
     }
 
     private func row(_ block: Block, _ index: Int) -> some View {
+        Group {
+        if slim.contains("n") {
+        BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
+            .id(block.id)
+        } else if slim.contains("b") {
+        BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
+            .id(block.id)
+            .accessibilityAction(named: "Read aloud from here") { reader.play(from: index) }
+            .accessibilityAction(named: "Copy text") { copy(block) }
+        } else if slim.contains("f") {
+        BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
+            .id(block.id)
+            .accessibilityAction(named: "Read aloud from here") { reader.play(from: index) }
+            .accessibilityAction(named: "Copy text") { copy(block) }
+            .contextMenu {
+                Button("Read aloud from here") { reader.play(from: index) }
+                Button("Copy text") { copy(block) }
+            }
+        } else if slim.contains("m") {
+        BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
+            .id(block.id)
+            .accessibilityFocused($focusedBlock, equals: block.id)
+            .accessibilityAction(named: "Read aloud from here") { reader.play(from: index) }
+            .accessibilityAction(named: "Copy text") { copy(block) }
+        } else {
         BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
             .id(block.id)
             .accessibilityFocused($focusedBlock, equals: block.id)
@@ -236,6 +264,8 @@ struct DocumentView: View {
                 Button("Read aloud from here") { reader.play(from: index) }
                 Button("Copy text") { copy(block) }
             }
+        }
+        }
     }
 
     private func scroll(_ proxy: ScrollViewProxy, to id: Block.ID) {
