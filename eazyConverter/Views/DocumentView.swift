@@ -146,12 +146,12 @@ struct DocumentView: View {
     private var structureView: some View {
         ScrollViewReader { proxy in
             structureList
-                .accessibilityRotor("Headings") {
+                .accessibilityRotor(.headings) {
                     ForEach(doc.headings) { h in
                         AccessibilityRotorEntry(Text("\(h.text), level \(h.headingLevel ?? 1)"), id: h.id)
                     }
                 }
-                .accessibilityRotor("Tables") {
+                .accessibilityRotor(.tables) {
                     ForEach(doc.blocks.filter { if case .table = $0.kind { return true } else { return false } }) { t in
                         AccessibilityRotorEntry(Text(tableName(t)), id: t.id)
                     }
@@ -335,6 +335,15 @@ struct OutlineSheet: View {
 
     var body: some View {
         NavigationStack {
+            #if os(macOS)
+            ChoiceList(name: "Headings", action: "Go", choices: doc.headings.map { h in
+                .init(id: h.id, title: h.text, spoken: "\(h.text), heading level \(h.headingLevel ?? 1)",
+                      indent: CGFloat((h.headingLevel ?? 1) - 1) * 16)
+            }, choose: go)
+            .overlay { noHeadings }
+            .navigationTitle("Go to heading")
+            .toolbar { closeButton }
+            #else
             List(doc.headings) { h in
                 Button {
                     go(h.id)
@@ -345,22 +354,28 @@ struct OutlineSheet: View {
                 }
                 .accessibilityLabel("\(h.text), heading level \(h.headingLevel ?? 1)")
             }
-            .overlay {
-                if doc.headings.isEmpty {
-                    ContentUnavailableView("No headings", systemImage: "list.bullet.indent",
-                                           description: Text("This document has no headings. Read it from the start instead."))
-                }
-            }
+            .overlay { noHeadings }
             .navigationTitle("Go to heading")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
+            .toolbar { closeButton }
+            #endif
         }
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 480)
         #endif
+    }
+
+    @ViewBuilder
+    private var noHeadings: some View {
+        if doc.headings.isEmpty {
+            ContentUnavailableView("No headings", systemImage: "list.bullet.indent",
+                                   description: Text("This document has no headings. Read it from the start instead."))
+        }
+    }
+
+    private var closeButton: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Close") { dismiss() }
+        }
     }
 }
 
