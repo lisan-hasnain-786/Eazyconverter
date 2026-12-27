@@ -154,22 +154,21 @@ final class ConversionTests: XCTestCase {
         let elements = try XCTUnwrap(list.accessibilityChildren() as? [ItemElement])
         XCTAssertEqual(elements.first?.accessibilityLabel(), "Garden plan")
         XCTAssertEqual(elements[1].accessibilityValue() as? String, "Plant the beans in spring.")
-        let rotors = elements[1].accessibilityCustomRotors()
-        XCTAssertEqual(rotors.map(\.type), [.heading, .table])
-
-        func stop(_ rotor: NSAccessibilityCustomRotor, from element: ItemElement, _ way: NSAccessibilityCustomRotor.SearchDirection) -> Int? {
-            let search = NSAccessibilityCustomRotor.SearchParameters()
-            search.searchDirection = way
-            search.currentItem = NSAccessibilityCustomRotor.ItemResult(targetElement: element)
-            return (rotor.itemSearchDelegate?.rotor(rotor, resultFor: search)?.targetElement as? ItemElement)?.index
+        /// Asks what VoiceOver asks when you press its next or previous command.
+        func stop(_ key: String, from element: ItemElement, back: Bool = false) -> Int? {
+            let question: [String: Any] = ["AXSearchKey": key, "AXDirection": back ? "AXDirectionPrevious" : "AXDirectionNext",
+                                           "AXResultsLimit": 1, "AXStartElement": element]
+            let answer = list.accessibilityAttributeValue(.init(rawValue: "AXUIElementsForSearchPredicate"), forParameter: question)
+            return (answer as? [ItemElement])?.first?.index
         }
         let last = try XCTUnwrap(elements.last)
-        XCTAssertEqual(stop(rotors[0], from: elements[1], .next), 2)
-        XCTAssertEqual(stop(rotors[0], from: elements[1], .previous), 0)
-        XCTAssertNil(stop(rotors[0], from: last, .next))
-        let table = try XCTUnwrap(stop(rotors[1], from: elements[1], .next))
+        XCTAssertEqual(stop("AXHeadingSearchKey", from: elements[1]), 2)
+        XCTAssertEqual(stop("AXHeadingSearchKey", from: elements[1], back: true), 0)
+        XCTAssertNil(stop("AXHeadingSearchKey", from: last))
+        XCTAssertNil(stop("AXHeadingLevel6SearchKey", from: elements[1]))
+        let table = try XCTUnwrap(stop("AXTableSearchKey", from: elements[1]))
         XCTAssertEqual(elements[table].accessibilityValue() as? String, "Column headers: Plant, Month")
-        XCTAssertEqual(stop(rotors[1], from: last, .previous), table)
+        XCTAssertEqual(stop("AXTableSearchKey", from: last, back: true), table)
     }
 
     /// Switching views while reading aloud asks for an item before the list has a size.
