@@ -361,6 +361,8 @@ final class ItemListView: NSView {
         return attribute == Self.count ? found.count as Any : found as Any
     }
 
+    fileprivate func startsTable(_ index: Int) -> Bool { items[index].startsTable }
+
     private func matches(_ index: Int, _ key: String, from start: Int?) -> Bool {
         let level = item(index).level
         switch key {
@@ -397,21 +399,28 @@ final class ItemElement: NSAccessibilityElement {
         super.init()
     }
 
+    private var startsTable: Bool { list?.startsTable(index) ?? false }
+
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityParent() -> Any? { list }
     override func accessibilityWindow() -> Any? { list?.window }
     override func accessibilityTopLevelUIElement() -> Any? { list?.window }
     override func accessibilityFrame() -> NSRect { list?.screenFrame(of: index) ?? .zero }
+    /// A table's first row says it's a table. As plain text, VoiceOver's next table command
+    /// steps inside it and VO-Right gets stuck there. The other rows are plain items after it,
+    /// so there's never a table to interact with.
     override func accessibilityRole() -> NSAccessibility.Role? {
-        list?.item(index).level == nil ? .staticText : NSAccessibility.Role(rawValue: "AXHeading")
+        if startsTable { return .table }
+        return list?.item(index).level == nil ? .staticText : NSAccessibility.Role(rawValue: "AXHeading")
     }
     override func accessibilityLabel() -> String? {
-        guard let item = list?.item(index), item.level != nil else { return nil }
+        guard let item = list?.item(index), item.level != nil || startsTable else { return nil }
         return item.spoken
     }
     override func accessibilityValue() -> Any? {
         guard let item = list?.item(index) else { return nil }
         if let level = item.level { return NSNumber(value: level) }
+        if startsTable { return nil }
         return item.spoken
     }
     override func isAccessibilityFocused() -> Bool { list?.isCurrent(index) ?? false }
