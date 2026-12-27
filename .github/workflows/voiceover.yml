@@ -24,7 +24,7 @@ jobs:
           fi
           xcodebuild -project eazyConverter.xcodeproj -scheme eazyConverter -destination platform=macOS \
             -configuration Debug SYMROOT="$PWD/out" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" \
-            ENABLE_HARDENED_RUNTIME=NO build | tail -3
+            ENABLE_HARDENED_RUNTIME=NO build | grep -E "error:|BUILD"
       - name: Turn on VoiceOver
         continue-on-error: true
         run: bash voiceover/setup.sh

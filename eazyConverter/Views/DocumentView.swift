@@ -180,10 +180,10 @@ struct DocumentView: View {
         } else if variant.hasPrefix("names") {
             structureList
                 .accessibilityRotor(.headings) {
-                    ForEach(doc.headings) { h in AccessibilityRotorEntry(Text(h.text), h.id, in: spots) }
+                    ForEach(doc.headings) { h in AccessibilityRotorEntry(Text(h.text), id: h.id, in: spots) }
                 }
                 .accessibilityRotor(.tables) {
-                    ForEach(tablesOnly) { t in AccessibilityRotorEntry(Text(tableName(t)), t.id, in: spots) }
+                    ForEach(tablesOnly) { t in AccessibilityRotorEntry(Text(tableName(t)), id: t.id, in: spots) }
                 }
         } else {
             structureList
