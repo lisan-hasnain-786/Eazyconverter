@@ -242,6 +242,39 @@ final class ReadingUITests: XCTestCase {
     }
     #endif
 
+    #if os(iOS)
+    func testProbeTabThrough() {
+        func tour(_ name: String, _ n: Int) {
+            for i in 1...n {
+                app.typeKey(.tab, modifierFlags: [])
+                usleep(500_000)
+                let f = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).allElementsBoundByIndex
+                print("TAB \(name) \(i): " + f.map { "\($0.elementType.rawValue) \($0.label)" }.joined(separator: " | "))
+            }
+        }
+        launch(); sleep(3); tour("start", 9)
+        launchWithSample(["-pretendHardwareKeyboard"]); tour("document", 9)
+        print("ORDER document:\n\(app.debugDescription)")
+    }
+    #endif
+
+    #if os(iOS)
+    /// VoiceOver swipes follow this order: each heading before what it introduces.
+    func testReadingOrder() {
+        launch()
+        XCTAssertTrue(app.buttons["Upload file to convert"].firstMatch.waitForExistence(timeout: 20))
+        let screen = app.debugDescription
+        print("ORDER start:\n\(screen)")
+        var last = screen.startIndex
+        for name in ["Upload file to convert", "Choose a photo", "Type or paste text", "Opens", "Saves as"] {
+            guard let found = screen.range(of: "label: '\(name)'", range: last..<screen.endIndex) else {
+                XCTFail("\(name) is missing or out of order"); return
+            }
+            last = found.upperBound
+        }
+    }
+    #endif
+
     /// VoiceOver must hear what each toolbar button does, not the name of its picture.
     func testToolbarNames() {
         launch()

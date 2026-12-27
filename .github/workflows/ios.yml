@@ -1,0 +1,27 @@
+name: iPad check
+on:
+  push:
+    branches: [ios-check]
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Try
+        continue-on-error: true
+        run: |
+          id="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name == "iPad (A16)")] | last | .udid')"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true
+          xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" -b | tail -1
+          open -a Simulator
+          root="$(xcrun simctl getenv "$id" SIMULATOR_ROOT || true)"; echo "root $root"
+          find "$root" -maxdepth 6 -iname "*VoiceOver*" 2>/dev/null | head -20
+          for k in FullKeyboardAccessEnabled VoiceOverTouchEnabled; do xcrun simctl spawn "$id" defaults read com.apple.Accessibility $k || true; done
+          xcrun simctl spawn "$id" defaults write com.apple.Accessibility FullKeyboardAccessEnabled -bool true
+          xcrun simctl spawn "$id" notifyutil -p com.apple.accessibility.cache.fullkeyboardaccess || true
+          xcodebuild test -project eazyConverter.xcodeproj -scheme eazyConverter -destination "id=$id" \
+            -only-testing:eazyConverterUITests/ReadingUITests/testProbeTabThrough \
+            -only-testing:eazyConverterUITests/ReadingUITests/testReadingOrder \
+            -only-testing:eazyConverterTests/ConversionTests/testVoiceOverCanJumpToHeadingsAndTables \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" 2>&1 | grep -vE "^ *(cd|export|/Applications)|builtin" | tail -400
