@@ -77,7 +77,7 @@ if V == "text":
 for v in ["now","plain","still","names","names-lazy"]:
     subprocess.run(["pkill","-x","eazyConverter"]); time.sleep(3)
     print("=== VARIANT", v, flush=True)
-    step("open", f'do shell script "open -a " & quoted form of "{app}" & " --args -openSampleDocument -variant {v}"', 8); front()
+    step("open", f'do shell script "open -a " & quoted form of "{app}" & " --args -variant {v} -openSampleDocument YES"', 8); front()
     step("Command-Shift-T", key("t","command shift"), 5)
     for i in range(4): step(f"next heading {i+1}", key(4,VO+" command"), 2.5)
     for i in range(3): step(f"previous heading {i+1}", named("find previous heading"), 2.5)

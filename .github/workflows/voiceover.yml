@@ -1,9 +1,9 @@
 name: VoiceOver check
 on:
   push:
-    branches: [voiceover-check-2]
+    branches: [voiceover-check]
 concurrency:
-  group: voiceover2
+  group: voiceover1
   cancel-in-progress: true
 jobs:
   voiceover:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [text, variants]
+        app: [variants]
         os: [macos-26, macos-15]
     timeout-minutes: 40
     steps:
