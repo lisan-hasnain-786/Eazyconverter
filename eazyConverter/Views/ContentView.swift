@@ -12,6 +12,9 @@ struct ContentView: View {
     @State private var showImporter = false
     @State private var showPasteSheet = false
     @State private var showImageSheet = false
+    @State private var showConvert = false
+    /// Chosen in the convert sheet, and run once that sheet has closed.
+    @State private var afterConvertSheet: (() -> Void)?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var widthClass
     @State private var showPhotos = false
@@ -31,7 +34,7 @@ struct ContentView: View {
                     ProgressView("Opening and reading the file…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let doc = store.document {
-                    DocumentView(doc: doc, reader: reader, onBack: backToUpload)
+                    DocumentView(doc: doc, reader: reader, onConvert: { showConvert = true })
                 } else {
                     WelcomeView(
                         open: { showImporter = true },
@@ -77,6 +80,15 @@ struct ContentView: View {
         .sheet(isPresented: $showPasteSheet) {
             PasteTextSheet { text, title in store.openText(text, title: title) }
         }
+        .sheet(isPresented: $showConvert, onDismiss: {
+            afterConvertSheet?()
+            afterConvertSheet = nil
+        }) {
+            ConvertSheet(
+                save: { format in afterConvertSheet = { export(format) } },
+                savePicture: { afterConvertSheet = { showImageSheet = true } }
+            )
+        }
         .sheet(isPresented: $showImageSheet) {
             TextToImageSheet(initialText: store.document?.plainText ?? "",
                              title: store.document?.title ?? "Text image")
@@ -89,6 +101,14 @@ struct ContentView: View {
             Text(store.errorMessage ?? "")
         }
         .onChange(of: store.document) { _, newDoc in reader.load(newDoc) }
+        #if DEBUG
+        .task {
+            // For the automated tests, which can't easily work the file picker.
+            if ProcessInfo.processInfo.arguments.contains("-openSampleDocument") {
+                store.openText("# Garden plan\n\nPlant the beans.\n\n## Tools\n\nSpade and can.", title: "Garden plan")
+            }
+        }
+        #endif
         #if os(iOS)
         // Hide the document from the app switcher snapshot.
         .overlay {
@@ -120,8 +140,9 @@ struct ContentView: View {
                 } label: {
                     Label("Convert and save", systemImage: "square.and.arrow.down")
                 }
+                // On Mac, a toolbar menu takes its spoken name from the symbol ("Download") unless it's set.
+                .accessibilityLabel("Convert and save")
                 .disabled(isExporting)
-                .keyboardShortcut("s", modifiers: [.command, .shift])
             }
         }
         ToolbarItemGroup(placement: .secondaryAction) {

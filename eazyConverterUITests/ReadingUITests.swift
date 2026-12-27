@@ -49,8 +49,7 @@ final class ReadingUITests: XCTestCase {
 
     private func openReadMenu() {
         #if os(macOS)
-        let menu = app.menuButtons["Read aloud and navigate"].firstMatch
-        press(menu.exists ? menu : app.popUpButtons["Read aloud and navigate"].firstMatch)
+        press(app.menuButtons["Read aloud and navigate"].firstMatch)
         #else
         press(app.buttons["Read aloud and navigate"].firstMatch)
         #endif
@@ -108,13 +107,23 @@ final class ReadingUITests: XCTestCase {
         app.typeKey("o", modifierFlags: .command)
         print("DIAG start, Command-O: \(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8))")
 
-        for (name, arguments) in [("no text focus", [String]()), ("text focus", ["-pretendHardwareKeyboard"])] {
+        launch()
+        press(app.buttons["Type or paste text"].firstMatch)
+        sleep(1)
+        press(app.buttons["Cancel"].firstMatch)
+        sleep(1)
+        app.typeKey("o", modifierFlags: .command)
+        print("DIAG start after a cancelled sheet, Command-O: \(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8))")
+
+        for (name, arguments) in [("no text focus", ["-openSampleDocument"]), ("text focus", ["-openSampleDocument", "-pretendHardwareKeyboard"])] {
             for (key, flags, look) in [("t", XCUIElement.KeyModifierFlags([.command, .shift]), "Plant the beans."),
                                        ("u", [.command, .shift], "Type or paste text"),
-                                       ("U", [.command, .shift], "Type or paste text"),
+                                       ("h", [.command, .shift], "Tools, heading level 2"),
+                                       ("s", [.command, .shift], "Save as PDF…"),
                                        ("o", [.command], "Cancel")] {
                 launch(arguments)
-                openSample()
+                _ = documentText.waitForExistence(timeout: 10)
+                sleep(2)
                 app.typeKey(key, modifierFlags: flags)
                 let found = app.descendants(matching: .any)[look].firstMatch.waitForExistence(timeout: 5)
                 print("DIAG document, \(name), \(key): \(found)")
@@ -168,10 +177,17 @@ final class ReadingUITests: XCTestCase {
 
     func testShortcutConvert() {
         pressShortcut("s")
-        let offered = command("Save as PDF…").waitForExistence(timeout: 5)
+        let format = app.buttons["Save as PDF…"].firstMatch
+        let offered = format.waitForExistence(timeout: 5)
         XCTAssertTrue(offered, "Command-Shift-S should offer the formats")
         picture("convert")
-        if !offered { print("CONVERT:\n\(app.debugDescription.prefix(6000))") }
+        guard offered else { return }
+        press(format)
+        #if os(macOS)
+        XCTAssertTrue(app.sheets.buttons["Cancel"].firstMatch.waitForExistence(timeout: 15), "The save panel should open")
+        #else
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 15), "The save screen should open")
+        #endif
     }
 
     func testShortcutBackToUpload() {
@@ -227,6 +243,23 @@ final class ReadingUITests: XCTestCase {
     }
     #endif
 
+    /// VoiceOver must hear what each toolbar button does, not the name of its picture.
+    func testToolbarNames() {
+        launch()
+        openSample()
+        var names = ["Back to upload screen", "Convert and save", "Read aloud and navigate"]
+        #if os(macOS)
+        names += ["Upload file to convert", "Type or paste text", "Make picture from text", "Copy all text", "Clear document"]
+        #endif
+        for name in names {
+            XCTAssertTrue(app.descendants(matching: .any)[name].firstMatch.exists, "No control is named \(name)")
+        }
+        for wrong in ["Download", "Volume High", "Share"] {
+            XCTAssertFalse(app.windows.firstMatch.descendants(matching: .any)[wrong].firstMatch.exists, "A control is named \(wrong)")
+        }
+    }
+
+    #if os(iOS)
     /// Apple's own checker: missing names, small targets, clipped text, contrast, text size.
     func testAccessibilityAudit() throws {
         launch()
@@ -239,14 +272,14 @@ final class ReadingUITests: XCTestCase {
         try audit("one item at a time")
     }
 
+    /// Not run on Mac, where it reports the system's own window parts.
     private func audit(_ screen: String) throws {
         try app.performAccessibilityAudit { issue in
-            #if os(iOS)
             // The system shortens a long title in the bar; VoiceOver still reads all of it.
             if screen != "start", issue.auditType == .textClipped, issue.element?.frame.minY ?? 999 < 110 { return true }
-            #endif
             print("AUDIT [\(screen)] \(issue.compactDescription) | \(issue.element?.debugDescription.prefix(160) ?? "no element")")
             return false
         }
     }
+    #endif
 }

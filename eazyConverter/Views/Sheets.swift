@@ -139,3 +139,36 @@ struct TextToImageSheet: View {
         showExporter = true
     }
 }
+
+/// The formats as a plain list of buttons, for Command-Shift-S and the Document menu.
+struct ConvertSheet: View {
+    let save: (ExportFormat) -> Void
+    let savePicture: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(ExportFormat.allCases) { format in
+                    Button("Save as \(format.title)…") {
+                        save(format)
+                        dismiss()
+                    }
+                }
+                Button("Save as picture (PNG)…") {
+                    savePicture()
+                    dismiss()
+                }
+            }
+            .navigationTitle("Convert and save")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 360, minHeight: 320)
+        #endif
+    }
+}

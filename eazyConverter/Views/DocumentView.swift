@@ -9,7 +9,7 @@ struct DocumentView: View {
 
     let doc: DocumentModel
     @ObservedObject var reader: SpeechReader
-    var onBack: () -> Void = {}
+    var onConvert: () -> Void = {}
 
     @State private var mode: Mode = .text
     @State private var reading: ReadingText?
@@ -62,7 +62,8 @@ struct DocumentView: View {
             nextHeading: { reader.nextSection() },
             previousHeading: { reader.previousSection() },
             showHeadings: { showOutline = true },
-            toggleView: toggleView
+            toggleView: toggleView,
+            convert: onConvert
         )
     }
 
@@ -89,6 +90,7 @@ struct DocumentView: View {
         } label: {
             Label("Read aloud and navigate", systemImage: "speaker.wave.2")
         }
+        .accessibilityLabel("Read aloud and navigate")
     }
 
     private var playTitle: String {
@@ -373,6 +375,7 @@ struct DocCommands {
     var previousHeading: () -> Void
     var showHeadings: () -> Void
     var toggleView: () -> Void
+    var convert: () -> Void
 }
 
 struct DocCommandsKey: FocusedValueKey {
@@ -411,6 +414,10 @@ struct DocumentMenu: View {
         Divider()
         Button("Switch between text and one item at a time") { commands?.toggleView() }
             .keyboardShortcut("t", modifiers: [.command, .shift])
+            .disabled(commands == nil)
+        Divider()
+        Button("Convert and save…") { commands?.convert() }
+            .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(commands == nil)
     }
 }
