@@ -7,15 +7,18 @@ concurrency:
   cancel-in-progress: true
 jobs:
   voiceover:
-    name: ${{ matrix.app }}
-    runs-on: macos-26
+    name: ${{ matrix.app }}-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         app: [text, variants]
+        os: [macos-26, macos-15]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - run: |
+          x="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; echo "$x"; sudo xcode-select -s "$x"
       - name: Build
         continue-on-error: true
         run: |
