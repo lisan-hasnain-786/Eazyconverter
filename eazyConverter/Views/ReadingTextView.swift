@@ -300,7 +300,7 @@ struct ReadingTextView: NSViewRepresentable {
             do {
                 let path = NSTemporaryDirectory() + "rotor.txt"
                 let old = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-                try? (old + "ROTOR \(type.rawValue) direction \(searchParameters.searchDirection.rawValue) current \(String(describing: searchParameters.currentItem?.targetRange)) caret \(tv.selectedRange())" + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+                try? (old + "ROTOR \(type.rawValue) direction \(searchParameters.searchDirection.rawValue) current \(String(describing: searchParameters.currentItem?.targetRange))\n").write(toFile: path, atomically: true, encoding: .utf8)
             }
             let candidates = filter.isEmpty ? marks : marks.filter { $0.label.lowercased().contains(filter) }
             guard let mark = forward ? candidates.first(where: { $0.range.location > current })

@@ -19,6 +19,8 @@ struct DocumentView: View {
     @State private var scrollTarget: Block.ID?
     @State private var showOutline = false
     @AccessibilityFocusState private var focusedBlock: Block.ID?
+    @Namespace private var spots
+    private var variant: String { UserDefaults.standard.string(forKey: "variant") ?? "now" }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -158,17 +160,7 @@ struct DocumentView: View {
 
     private var structureView: some View {
         ScrollViewReader { proxy in
-            structureList
-                .accessibilityRotor(.headings) {
-                    ForEach(doc.headings) { h in
-                        AccessibilityRotorEntry(Text("\(h.text), level \(h.headingLevel ?? 1)"), id: h.id)
-                    }
-                }
-                .accessibilityRotor(.tables) {
-                    ForEach(doc.blocks.filter { if case .table = $0.kind { return true } else { return false } }) { t in
-                        AccessibilityRotorEntry(Text(tableName(t)), id: t.id)
-                    }
-                }
+            withRotors
                 .onChange(of: reader.currentIndex) { _, index in
                     guard let index, doc.blocks.indices.contains(index) else { return }
                     scroll(proxy, to: doc.blocks[index].id)
@@ -179,9 +171,44 @@ struct DocumentView: View {
         }
     }
 
+    private var tablesOnly: [Block] { doc.blocks.filter { if case .table = $0.kind { return true } else { return false } } }
+
+    @ViewBuilder
+    private var withRotors: some View {
+        if variant == "plain" {
+            structureList
+        } else if variant.hasPrefix("names") {
+            structureList
+                .accessibilityRotor(.headings) {
+                    ForEach(doc.headings) { h in AccessibilityRotorEntry(Text(h.text), h.id, in: spots) }
+                }
+                .accessibilityRotor(.tables) {
+                    ForEach(tablesOnly) { t in AccessibilityRotorEntry(Text(tableName(t)), t.id, in: spots) }
+                }
+        } else {
+            structureList
+                .accessibilityRotor(.headings) {
+                    ForEach(doc.headings) { h in AccessibilityRotorEntry(Text(h.text), id: h.id) }
+                }
+                .accessibilityRotor(.tables) {
+                    ForEach(tablesOnly) { t in AccessibilityRotorEntry(Text(tableName(t)), id: t.id) }
+                }
+        }
+    }
+
     @ViewBuilder
     private var structureList: some View {
         #if os(macOS)
+        if variant != "now" && variant != "names-lazy" {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(doc.blocks.enumerated()), id: \.element.id) { index, block in
+                        if !isPageMarker(block) { row(block, index).padding(.horizontal) }
+                    }
+                }
+                .padding(.vertical)
+            }
+        } else {
         // A plain column, not a table, so VoiceOver reads item by item with
         // VO-Right Arrow and never asks you to interact with a table or list.
         ScrollView {
@@ -193,6 +220,7 @@ struct DocumentView: View {
                 }
             }
             .padding(.vertical)
+        }
         }
         #else
         List(selection: $selection) {
@@ -219,6 +247,7 @@ struct DocumentView: View {
     private func row(_ block: Block, _ index: Int) -> some View {
         BlockRow(block: block, isBeingRead: reader.currentIndex == index)
             .id(block.id)
+            .accessibilityRotorEntry(id: block.id, in: spots)
             .accessibilityFocused($focusedBlock, equals: block.id)
             .accessibilityAction(named: "Read aloud from here") { reader.play(from: index) }
             .accessibilityAction(named: "Copy text") { copy(block) }
