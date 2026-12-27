@@ -45,18 +45,6 @@ struct MacItemsView: NSViewRepresentable {
     }
 }
 
-let axVariant = UserDefaults.standard.integer(forKey: "variant")
-private var axCalls = 0
-private let axStart = Date()
-func axlog(_ line: String) {
-    axCalls += 1
-    guard axCalls < 6000 else { return }
-    let t = String(format: "%.3f ", Date().timeIntervalSince(axStart))
-    let url = URL(fileURLWithPath: NSTemporaryDirectory() + "ax.txt")
-    if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write((t + line + "\n").data(using: .utf8)!); try? h.close() }
-    else { try? (t + line + "\n").write(to: url, atomically: true, encoding: .utf8) }
-}
-
 /// One line of the list: a block, or one row of a table.
 private struct Item {
     enum Kind { case heading(Int), text, tableRow(first: Bool, header: Bool) }
@@ -317,10 +305,13 @@ final class ItemListView: NSView {
     /// every item itself, which stops working in a book-length document.
     override func accessibilityRole() -> NSAccessibility.Role? { NSAccessibility.Role(rawValue: "AXWebArea") }
     override func accessibilityLabel() -> String? { "Document, one item at a time" }
-    override func accessibilityChildren() -> [Any]? { axlog("all children"); return Array(elements[near]) }
-    /// The items around the last place VoiceOver went.
+    override func accessibilityChildren() -> [Any]? { Array(elements[near]) }
+
+    /// The items VoiceOver gets as this view's children. In a long document that's only the ones
+    /// around the last place it went, because macOS 15 fetches every child before each move and
+    /// stops responding. It finds everything further away by searching.
     private var near: Range<Int> {
-        guard axVariant == 2, elements.count > 500 else { return elements.indices }
+        guard elements.count > 500 else { return elements.indices }
         return max(0, anchor - 100)..<min(elements.count, anchor + 100)
     }
     override func accessibilityVisibleChildren() -> [Any]? {
@@ -336,7 +327,10 @@ final class ItemListView: NSView {
     }
 
     // Quick answers about the children, so that nothing walks the whole list for each item.
-    override func accessibilityIndex(ofChild child: Any) -> Int { { axlog("index of child"); guard let i = (child as? ItemElement)?.index, near.contains(i) else { return NSNotFound }; return i - near.lowerBound }() }
+    override func accessibilityIndex(ofChild child: Any) -> Int {
+        guard let index = (child as? ItemElement)?.index, near.contains(index) else { return NSNotFound }
+        return index - near.lowerBound
+    }
     override func accessibilityArrayAttributeCount(_ attribute: NSAccessibility.Attribute) -> Int {
         attribute == .children ? near.count : super.accessibilityArrayAttributeCount(attribute)
     }
@@ -344,10 +338,9 @@ final class ItemListView: NSView {
         guard attribute == .children else {
             return super.accessibilityArrayAttributeValues(attribute, index: index, maxCount: maxCount)
         }
-        axlog("children \(index) max \(maxCount)")
-        let near = near
-        guard index >= 0, index < near.count else { return [] }
-        return Array(elements[(near.lowerBound + index)..<min(near.upperBound, near.lowerBound + index + maxCount)])
+        let children = elements[near]
+        guard index >= 0, index < children.count else { return [] }
+        return Array(children.dropFirst(index).prefix(maxCount))
     }
 
     override func accessibilityParameterizedAttributeNames() -> [NSAccessibility.ParameterizedAttribute] {
@@ -378,8 +371,8 @@ final class ItemListView: NSView {
             }
             i += step
         }
-        axlog("search \(keys) back \(step < 0) limit \(limit) start \(start ?? -9) found \(found.first?.index ?? -9)")
-        if limit == 1, let hit = found.first, !keys.contains("AXAnyTypeSearchKey") || start != nil { anchor = hit.index }
+        // VoiceOver is about to go to a single answer, so the items around it are the ones to offer.
+        if limit == 1, let next = found.first { anchor = next.index }
         return attribute == Self.count ? found.count as Any : found as Any
     }
 
@@ -432,7 +425,6 @@ final class ItemElement: NSAccessibilityElement {
     /// steps inside it and VO-Right gets stuck there. The other rows are plain items after it,
     /// so there's never a table to interact with.
     override func accessibilityRole() -> NSAccessibility.Role? {
-        axlog("role \(index)")
         if startsTable { return .table }
         return list?.item(index).level == nil ? .staticText : NSAccessibility.Role(rawValue: "AXHeading")
     }
