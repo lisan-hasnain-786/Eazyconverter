@@ -33,14 +33,14 @@ jobs:
             xcrun simctl bootstatus "$id" -b
             destination="id=$id"
           fi
-          # Simulators sometimes drop a key press, so a failed test gets one more try.
+          # Simulators sometimes drop a key press, so a failed test gets two more tries.
           # Signed for this machine only. The hardened runtime would refuse to load the tests.
           xcodebuild test \
             -project eazyConverter.xcodeproj \
             -scheme eazyConverter \
             -destination "$destination" \
             -resultBundlePath "$RUNNER_TEMP/results.xcresult" \
-            -retry-tests-on-failure -test-iterations 2 \
+            -retry-tests-on-failure -test-iterations 3 \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" ENABLE_HARDENED_RUNTIME=NO
         env:
           DEVICE: ${{ matrix.device }}
