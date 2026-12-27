@@ -210,8 +210,10 @@ final class ReadingUITests: XCTestCase {
 
     private func audit(_ screen: String) throws {
         try app.performAccessibilityAudit { issue in
+            #if os(iOS)
             // The system shortens a long title in the bar; VoiceOver still reads all of it.
             if screen != "start", issue.auditType == .textClipped, issue.element?.frame.minY ?? 999 < 110 { return true }
+            #endif
             print("AUDIT [\(screen)] \(issue.compactDescription) | \(issue.element?.debugDescription.prefix(160) ?? "no element")")
             return false
         }
