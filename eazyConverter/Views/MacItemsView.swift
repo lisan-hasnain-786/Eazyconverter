@@ -7,8 +7,8 @@ import AppKit
 ///
 /// It's AppKit because SwiftUI can't do both halves of the job. VoiceOver's heading and
 /// table commands can't search rows that load lazily, and loading every row as a SwiftUI
-/// view freezes the app on a long document. Here only the visible items are drawn, and
-/// VoiceOver still knows about all of them.
+/// view freezes the app on a long document. Here only the visible items are drawn, and the
+/// list answers VoiceOver's searches itself, the way a web page does.
 struct MacItemsView: NSViewRepresentable {
     let doc: DocumentModel
     /// The block that's being read aloud.
@@ -109,8 +109,6 @@ final class ItemListView: NSView {
     private var frames: [NSRect] = []
     private var measuredWidth: CGFloat = 0
     private var elements: [ItemElement] = []
-    private var rotors: [NSAccessibilityCustomRotor] = []
-    private var rotorSources: [ItemRotorSource] = []
     private(set) var current = 0
 
     private static let margin: CGFloat = 16
@@ -122,11 +120,6 @@ final class ItemListView: NSView {
         self.doc = doc
         items = Item.all(in: doc)
         elements = items.indices.map { ItemElement(list: self, index: $0) }
-        rotorSources = [(NSAccessibilityCustomRotor.RotorType.heading, items.indices.filter { items[$0].isHeading }),
-                        (.table, items.indices.filter { items[$0].startsTable })]
-            .filter { !$0.1.isEmpty }
-            .map { ItemRotorSource(type: $0.0, stops: $0.1, list: self) }
-        rotors = rotorSources.map { NSAccessibilityCustomRotor(rotorType: $0.type, itemSearchDelegate: $0) }
         current = 0
         // The view can be asked about its items before it has a width to lay them out in.
         frames = Array(repeating: .zero, count: items.count)
@@ -307,14 +300,15 @@ final class ItemListView: NSView {
     // MARK: VoiceOver
 
     override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    /// VoiceOver only leaves searching to the app inside a web area. In any other role it walks
+    /// every item itself, which stops working in a book-length document.
+    override func accessibilityRole() -> NSAccessibility.Role? { NSAccessibility.Role(rawValue: "AXWebArea") }
     override func accessibilityLabel() -> String? { "Document, one item at a time" }
     override func accessibilityChildren() -> [Any]? { elements }
     override func accessibilityVisibleChildren() -> [Any]? {
         let visible = visibleRect
         return elements[firstItem(endingBelow: visible.minY)...].prefix { frames[$0.index].minY < visible.maxY }.map { $0 }
     }
-    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] { rotors }
     override var accessibilityFocusedUIElement: Any? { elements.indices.contains(current) ? elements[current] : self }
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         guard let window else { return self }
@@ -323,7 +317,64 @@ final class ItemListView: NSView {
         return elements.indices.contains(i) ? elements[i] : self
     }
 
-    fileprivate func element(at index: Int) -> ItemElement { elements[index] }
+    // Quick answers about the children, so that nothing walks the whole list for each item.
+    override func accessibilityIndex(ofChild child: Any) -> Int { (child as? ItemElement)?.index ?? NSNotFound }
+    override func accessibilityArrayAttributeCount(_ attribute: NSAccessibility.Attribute) -> Int {
+        attribute == .children ? elements.count : super.accessibilityArrayAttributeCount(attribute)
+    }
+    override func accessibilityArrayAttributeValues(_ attribute: NSAccessibility.Attribute, index: Int, maxCount: Int) -> [Any] {
+        guard attribute == .children else {
+            return super.accessibilityArrayAttributeValues(attribute, index: index, maxCount: maxCount)
+        }
+        guard elements.indices.contains(index) else { return [] }
+        return Array(elements[index..<min(elements.count, index + maxCount)])
+    }
+
+    override func accessibilityParameterizedAttributeNames() -> [NSAccessibility.ParameterizedAttribute] {
+        super.accessibilityParameterizedAttributeNames() + Self.searches
+    }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.ParameterizedAttribute, forParameter parameter: Any?) -> Any? {
+        answer(attribute, parameter) ?? super.accessibilityAttributeValue(attribute, forParameter: parameter)
+    }
+
+    fileprivate static let find = NSAccessibility.ParameterizedAttribute(rawValue: "AXUIElementsForSearchPredicate")
+    fileprivate static let count = NSAccessibility.ParameterizedAttribute(rawValue: "AXUIElementCountForSearchPredicate")
+    fileprivate static let searches = [find, count]
+
+    /// Answers VoiceOver's "find the next heading" and the like. It's the same question it asks
+    /// web pages: a kind of item, a direction, where to start and how many to return.
+    fileprivate func answer(_ attribute: NSAccessibility.ParameterizedAttribute, _ parameter: Any?) -> Any? {
+        guard Self.searches.contains(attribute), let query = parameter as? [String: Any] else { return nil }
+        let keys = (query["AXSearchKey"] as? [String]) ?? (query["AXSearchKey"] as? String).map { [$0] } ?? []
+        let text = (query["AXSearchText"] as? String)?.lowercased() ?? ""
+        let limit = (query["AXResultsLimit"] as? Int) ?? -1
+        let step = (query["AXDirection"] as? String) == "AXDirectionPrevious" ? -1 : 1
+        let start = (query["AXStartElement"] as? ItemElement)?.index
+        var found: [ItemElement] = []
+        var i = start.map { $0 + step } ?? (step > 0 ? 0 : items.count - 1)
+        while items.indices.contains(i), limit < 0 || found.count < limit {
+            if keys.contains(where: { matches(i, $0, from: start) }), text.isEmpty || items[i].spoken.lowercased().contains(text) {
+                found.append(elements[i])
+            }
+            i += step
+        }
+        return attribute == Self.count ? found.count as Any : found as Any
+    }
+
+    private func matches(_ index: Int, _ key: String, from start: Int?) -> Bool {
+        let level = item(index).level
+        switch key {
+        case "AXAnyTypeSearchKey": return true
+        case "AXTableSearchKey": return items[index].startsTable
+        case "AXHeadingSearchKey": return level != nil
+        case "AXHeadingSameLevelSearchKey": return level != nil && level == start.flatMap { item($0).level }
+        case "AXStaticTextSearchKey", "AXPlainTextSearchKey": return level == nil
+        default:
+            guard key.hasPrefix("AXHeadingLevel"), let digit = key.dropFirst("AXHeadingLevel".count).first else { return false }
+            return level != nil && level == digit.wholeNumberValue
+        }
+    }
+
     fileprivate func screenFrame(of index: Int) -> NSRect {
         guard let window, frames.indices.contains(index) else { return .zero }
         return window.convertToScreen(convert(frames[index], to: nil))
@@ -336,7 +387,7 @@ final class ItemListView: NSView {
 }
 
 /// What VoiceOver sees for one item.
-final class ItemElement: NSAccessibilityElement, NSAccessibilityElementProtocol {
+final class ItemElement: NSAccessibilityElement {
     private weak var list: ItemListView?
     let index: Int
 
@@ -348,8 +399,6 @@ final class ItemElement: NSAccessibilityElement, NSAccessibilityElementProtocol 
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityParent() -> Any? { list }
-    // Not optional, because NSAccessibilityElementProtocol says so.
-    override func accessibilityIdentifier() -> String { "item \(index)" }
     override func accessibilityWindow() -> Any? { list?.window }
     override func accessibilityTopLevelUIElement() -> Any? { list?.window }
     override func accessibilityFrame() -> NSRect { list?.screenFrame(of: index) ?? .zero }
@@ -371,7 +420,13 @@ final class ItemElement: NSAccessibilityElement, NSAccessibilityElementProtocol 
         list.window?.makeFirstResponder(list)
         list.move(to: index)
     }
-    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] { list?.accessibilityCustomRotors() ?? [] }
+    override func accessibilityChildren() -> [Any]? { [] }
+    override func accessibilityParameterizedAttributeNames() -> [NSAccessibility.ParameterizedAttribute] {
+        super.accessibilityParameterizedAttributeNames() + ItemListView.searches
+    }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.ParameterizedAttribute, forParameter parameter: Any?) -> Any? {
+        list?.answer(attribute, parameter) ?? super.accessibilityAttributeValue(attribute, forParameter: parameter)
+    }
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         [NSAccessibilityCustomAction(name: "Read aloud from here") { [weak self] in
             guard let self else { return false }
@@ -382,34 +437,6 @@ final class ItemElement: NSAccessibilityElement, NSAccessibilityElementProtocol 
             self.list?.copyItem(self.index)
             return true
         }]
-    }
-}
-
-/// VoiceOver's Headings or Tables rotor, and its next and previous commands.
-final class ItemRotorSource: NSObject, NSAccessibilityCustomRotorItemSearchDelegate {
-    let type: NSAccessibilityCustomRotor.RotorType
-    private let stops: [Int]
-    private weak var list: ItemListView?
-
-    init(type: NSAccessibilityCustomRotor.RotorType, stops: [Int], list: ItemListView) {
-        self.type = type
-        self.stops = stops
-        self.list = list
-    }
-
-    func rotor(_ rotor: NSAccessibilityCustomRotor,
-               resultFor searchParameters: NSAccessibilityCustomRotor.SearchParameters) -> NSAccessibilityCustomRotor.ItemResult? {
-        guard let list else { return nil }
-        let forward = searchParameters.searchDirection == .next
-        let from = (searchParameters.currentItem?.targetElement as? ItemElement)?.index
-            ?? (searchParameters.currentItem == nil ? (forward ? -1 : Int.max) : list.current)
-        let filter = searchParameters.filterString.lowercased()
-        let candidates = filter.isEmpty ? stops : stops.filter { list.item($0).spoken.lowercased().contains(filter) }
-        guard let stop = forward ? candidates.first(where: { $0 > from }) : candidates.last(where: { $0 < from }) else { return nil }
-        let result = NSAccessibilityCustomRotor.ItemResult(targetElement: list.element(at: stop))
-        let item = list.item(stop)
-        result.customLabel = item.level.map { "\(item.spoken), level \($0)" } ?? "Table. " + item.spoken
-        return result
     }
 }
 #endif
