@@ -172,6 +172,17 @@ final class ConversionTests: XCTestCase {
         XCTAssertEqual(stop(rotors[1], from: last, .previous), table)
     }
 
+    /// Switching views while reading aloud asks for an item before the list has a size.
+    @MainActor
+    func testOneItemViewWithNoSizeYet() {
+        let list = ItemListView(frame: .zero)
+        list.load(document())
+        list.beingRead = 1
+        XCTAssertNotNil(list.accessibilityVisibleChildren())
+        list.setFrameSize(NSSize(width: 500, height: 300))
+        XCTAssertGreaterThan(list.frame.height, 50)
+    }
+
     /// A book-length document must open in the one-item view without a wait.
     @MainActor
     func testOneItemViewIsQuickWithALongDocument() {

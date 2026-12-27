@@ -128,6 +128,8 @@ final class ItemListView: NSView {
             .map { ItemRotorSource(type: $0.0, stops: $0.1, list: self) }
         rotors = rotorSources.map { NSAccessibilityCustomRotor(rotorType: $0.type, itemSearchDelegate: $0) }
         current = 0
+        // The view can be asked about its items before it has a width to lay them out in.
+        frames = Array(repeating: .zero, count: items.count)
         measuredWidth = 0
         measure()
         needsDisplay = true
