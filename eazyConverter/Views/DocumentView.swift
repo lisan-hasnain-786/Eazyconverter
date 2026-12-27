@@ -130,6 +130,10 @@ struct DocumentView: View {
                     try? await Task.sleep(for: .milliseconds(500))
                     jump = r.location
                 }
+                #if os(macOS)
+                // VoiceOver starts over from the document's first line, so say where the cursor went.
+                announceAfterClosing("\(doc.blocks[i].text), heading level \(doc.blocks[i].headingLevel ?? 1)")
+                #endif
             }
         case .structure:
             selection = id
