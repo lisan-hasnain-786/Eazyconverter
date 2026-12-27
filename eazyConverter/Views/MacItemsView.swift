@@ -45,11 +45,9 @@ struct MacItemsView: NSViewRepresentable {
     }
 }
 
-let axVariant = UserDefaults.standard.integer(forKey: "variant")
-
 /// One line of the list: a block, or one row of a table.
 private struct Item {
-    enum Kind { case heading(Int), text, tableRow(first: Bool, header: Bool), tableStart }
+    enum Kind { case heading(Int), text, tableRow(first: Bool, header: Bool) }
     let block: Int
     let kind: Kind
     let spoken: String
@@ -58,7 +56,7 @@ private struct Item {
     var indent: CGFloat = 0
 
     var isHeading: Bool { if case .heading = kind { return true } else { return false } }
-    var startsTable: Bool { if case .tableStart = kind { return true }; if axVariant == 3 { return false }; if case .tableRow(let first, _) = kind { return first } else { return false } }
+    var startsTable: Bool { if case .tableRow(let first, _) = kind { return first } else { return false } }
 
     static func all(in doc: DocumentModel) -> [Item] {
         var items: [Item] = []
@@ -77,9 +75,6 @@ private struct Item {
                 items.append(Item(block: i, kind: .text, spoken: (depth > 0 ? "Level \(depth + 1). " : "") + line,
                                   cells: [text(line, Fonts.body)], indent: CGFloat(depth) * 18))
             case .table(let rows, let hasHeader):
-                if axVariant == 3 {
-                    items.append(Item(block: i, kind: .tableStart, spoken: "\(rows.count) rows, \(rows.first?.count ?? 0) columns", cells: []))
-                }
                 for r in rows.indices {
                     let header = hasHeader && r == 0
                     let font = header ? NSFont.boldSystemFont(ofSize: Fonts.body.pointSize) : Fonts.body
@@ -363,13 +358,6 @@ final class ItemListView: NSView {
             }
             i += step
         }
-        if axVariant == 2, limit == 1, keys == ["AXTableSearchKey"], let hit = found.first {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-                guard let self, self.current == hit.index || self.current == start else { return }
-                self.window?.makeFirstResponder(self)
-                self.move(to: hit.index)
-            }
-        }
         return attribute == Self.count ? found.count as Any : found as Any
     }
 
@@ -411,25 +399,28 @@ final class ItemElement: NSAccessibilityElement {
         super.init()
     }
 
+    private var startsTable: Bool { list?.startsTable(index) ?? false }
+
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityParent() -> Any? { list }
     override func accessibilityWindow() -> Any? { list?.window }
     override func accessibilityTopLevelUIElement() -> Any? { list?.window }
     override func accessibilityFrame() -> NSRect { list?.screenFrame(of: index) ?? .zero }
+    /// A table's first row says it's a table. As plain text, VoiceOver's next table command
+    /// steps inside it and VO-Right gets stuck there. The other rows are plain items after it,
+    /// so there's never a table to interact with.
     override func accessibilityRole() -> NSAccessibility.Role? {
-        if list?.startsTable(index) == true {
-            if axVariant == 1 { return .group }
-            if axVariant >= 3 { return .table }
-        }
+        if startsTable { return .table }
         return list?.item(index).level == nil ? .staticText : NSAccessibility.Role(rawValue: "AXHeading")
     }
     override func accessibilityLabel() -> String? {
-        guard let list, case let item = list.item(index), item.level != nil || (axVariant != 2 && list.startsTable(index)) else { return nil }
+        guard let item = list?.item(index), item.level != nil || startsTable else { return nil }
         return item.spoken
     }
     override func accessibilityValue() -> Any? {
         guard let item = list?.item(index) else { return nil }
         if let level = item.level { return NSNumber(value: level) }
+        if startsTable { return nil }
         return item.spoken
     }
     override func isAccessibilityFocused() -> Bool { list?.isCurrent(index) ?? false }

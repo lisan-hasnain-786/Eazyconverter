@@ -167,7 +167,9 @@ final class ConversionTests: XCTestCase {
         XCTAssertNil(stop("AXHeadingSearchKey", from: last))
         XCTAssertNil(stop("AXHeadingLevel6SearchKey", from: elements[1]))
         let table = try XCTUnwrap(stop("AXTableSearchKey", from: elements[1]))
-        XCTAssertEqual(elements[table].accessibilityValue() as? String, "Column headers: Plant, Month")
+        XCTAssertEqual(elements[table].accessibilityRole(), .table)
+        XCTAssertEqual(elements[table].accessibilityLabel(), "Column headers: Plant, Month")
+        XCTAssertEqual(elements[table + 1].accessibilityValue() as? String, "Row 1 of 2. Plant: Beans, Month: April")
         XCTAssertEqual(stop("AXTableSearchKey", from: last, back: true), table)
     }
 
