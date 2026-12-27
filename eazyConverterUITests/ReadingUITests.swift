@@ -100,6 +100,37 @@ final class ReadingUITests: XCTestCase {
         XCTAssertTrue(command("Read aloud from the start").waitForExistence(timeout: 5), "Tab should move out of the document")
     }
 
+    #if os(iOS)
+    /// Finds out which key presses reach the app, and when.
+    func testKeyDiagnosis() {
+        launch()
+        _ = app.buttons["Type or paste text"].firstMatch.waitForExistence(timeout: 20)
+        app.typeKey("o", modifierFlags: .command)
+        print("DIAG start, Command-O: \(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8))")
+
+        for (name, arguments) in [("no text focus", [String]()), ("text focus", ["-pretendHardwareKeyboard"])] {
+            for (key, flags, look) in [("t", XCUIElement.KeyModifierFlags([.command, .shift]), "Plant the beans."),
+                                       ("u", [.command, .shift], "Type or paste text"),
+                                       ("U", [.command, .shift], "Type or paste text"),
+                                       ("o", [.command], "Cancel")] {
+                launch(arguments)
+                openSample()
+                app.typeKey(key, modifierFlags: flags)
+                let found = app.descendants(matching: .any)[look].firstMatch.waitForExistence(timeout: 5)
+                print("DIAG document, \(name), \(key): \(found)")
+            }
+        }
+        launch(["-pretendHardwareKeyboard"])
+        openSample()
+        app.typeKey("a", modifierFlags: .command)
+        sleep(1)
+        print("DIAG after Command-A: copy offered \(app.menuItems["Copy"].exists), grabbers \(app.otherElements["com.apple.text.grabber.leading"].firstMatch.frame)")
+        app.typeKey(.tab, modifierFlags: [])
+        sleep(1)
+        print("DIAG after Tab: \(app.debugDescription.contains("Keyboard Focused"))")
+    }
+    #endif
+
     private func pressShortcut(_ key: String) {
         launch(["-pretendHardwareKeyboard"])
         openSample()
