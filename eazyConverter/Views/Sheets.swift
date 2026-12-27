@@ -104,8 +104,8 @@ struct TextToImageSheet: View {
             .fileExporter(isPresented: $showExporter, document: exportFile, contentType: .png,
                           defaultFilename: safeFileName(title)) { result in
                 switch result {
-                case .success(let url): announce("Picture saved as \(url.lastPathComponent)")
-                case .failure: announce("The picture wasn't saved")
+                case .success(let url): announceAfterClosing("Picture saved as \(url.lastPathComponent)")
+                case .failure: announceAfterClosing("The picture wasn't saved")
                 }
                 exportFile = nil
             }
@@ -137,5 +137,98 @@ struct TextToImageSheet: View {
         }
         exportFile = ExportFile(data: data)
         showExporter = true
+    }
+}
+
+#if os(macOS)
+/// A list to choose one thing from, the way Mac lists work: it has the keyboard when it
+/// opens, the arrow keys move and VoiceOver reads each item, Return chooses.
+/// A list of buttons can't do that: the arrow keys do nothing in it.
+struct ChoiceList<ID: Hashable>: View {
+    struct Choice: Identifiable {
+        let id: ID
+        let title: String
+        var spoken: String?
+        var indent: CGFloat = 0
+    }
+
+    let name: String
+    /// What the button, and Return, does: "Save" or "Go".
+    let action: String
+    let choices: [Choice]
+    let choose: (ID) -> Void
+    @State private var selected: ID?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        List(choices, selection: $selected) { choice in
+            Text(choice.title)
+                .padding(.leading, choice.indent)
+                .accessibilityLabel(choice.spoken ?? choice.title)
+        }
+        .accessibilityLabel(name)
+        .focused($focused)
+        // Double-click, and Return while the list has the keyboard.
+        .contextMenu(forSelectionType: ID.self) { _ in } primaryAction: { ids in
+            if let id = ids.first { choose(id) }
+        }
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(action) { if let selected { choose(selected) } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(selected == nil)
+            }
+        }
+        .onAppear {
+            selected = choices.first?.id
+            focused = true
+        }
+    }
+}
+#endif
+
+/// The formats as a plain list, for Command-Shift-S and the Document menu.
+struct ConvertSheet: View {
+    let save: (ExportFormat) -> Void
+    let savePicture: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            #if os(macOS)
+            ChoiceList(name: "Formats", action: "Save", choices: ExportFormat.allCases.map {
+                .init(id: $0.rawValue, title: $0.title)
+            } + [.init(id: "picture", title: "Picture (PNG)")]) { id in
+                if let format = ExportFormat(rawValue: id) { save(format) } else { savePicture() }
+                dismiss()
+            }
+            .navigationTitle("Convert and save")
+            .toolbar { cancelButton }
+            #else
+            List {
+                ForEach(ExportFormat.allCases) { format in
+                    Button("Save as \(format.title)…") {
+                        save(format)
+                        dismiss()
+                    }
+                }
+                Button("Save as picture (PNG)…") {
+                    savePicture()
+                    dismiss()
+                }
+            }
+            .navigationTitle("Convert and save")
+            .toolbar { cancelButton }
+            #endif
+        }
+        #if os(macOS)
+        .frame(minWidth: 360, minHeight: 320)
+        #endif
+    }
+
+    private var cancelButton: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel") { dismiss() }
+        }
     }
 }

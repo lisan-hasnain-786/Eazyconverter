@@ -1,0 +1,176 @@
+import XCTest
+import CoreImage
+import ImageIO
+import UniformTypeIdentifiers
+@testable import eazyConverter
+
+/// Runs on Mac, iPhone and iPad, because the readers and writers use different
+/// system classes on each.
+final class ConversionTests: XCTestCase {
+    private let sample = """
+    # Garden plan
+
+    Plant the beans in spring.
+
+    ## Tools
+
+    - Spade
+    - Watering can
+
+    1. Dig
+    2. Water
+
+    | Plant | Month |
+    | --- | --- |
+    | Beans | April |
+    | Kale | June |
+    """
+
+    private func document() -> DocumentModel {
+        var doc = MarkdownReader.read(text: sample, fileName: "plan.md")
+        doc.language = "en"
+        return doc
+    }
+
+    private func reopen(_ format: ExportFormat) throws -> DocumentModel {
+        let data = try format.data(for: document())
+        XCTAssertFalse(data.isEmpty)
+        return try Importer.parse(data, fileName: "plan.\(format.fileExtension)",
+                                  type: UTType(filenameExtension: format.fileExtension))
+    }
+
+    private func assertStructure(_ doc: DocumentModel, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(doc.headings.map(\.text), ["Garden plan", "Tools"], file: file, line: line)
+        XCTAssertEqual(doc.headings.map(\.headingLevel), [1, 2], file: file, line: line)
+        let items = doc.blocks.filter { if case .listItem = $0.kind { return true } else { return false } }
+        XCTAssertEqual(items.map(\.text), ["Spade", "Watering can", "Dig", "Water"], file: file, line: line)
+        let tables = doc.blocks.compactMap { block -> [[String]]? in
+            if case .table(let rows, _) = block.kind { return rows } else { return nil }
+        }
+        XCTAssertEqual(tables, [[["Plant", "Month"], ["Beans", "April"], ["Kale", "June"]]], file: file, line: line)
+    }
+
+    func testWordKeepsStructure() throws { assertStructure(try reopen(.docx)) }
+    func testHTMLKeepsStructure() throws { assertStructure(try reopen(.html)) }
+    func testMarkdownKeepsStructure() throws { assertStructure(try reopen(.md)) }
+
+    func testPlainTextKeepsWords() throws {
+        XCTAssertTrue(try reopen(.txt).plainText.contains("Plant the beans in spring."))
+    }
+
+    func testPDFKeepsHeadingsAndText() throws {
+        let doc = try reopen(.pdf)
+        XCTAssertTrue(doc.headings.map(\.text).contains("Garden plan"), "\(doc.headings.map(\.text))")
+        XCTAssertTrue(doc.plainText.contains("Plant the beans in spring."))
+    }
+
+    func testRTFOpens() throws {
+        let rtf = #"{\rtf1\ansi{\fonttbl\f0 Helvetica;}\f0\fs40\b Garden plan\b0\par\fs24 Plant the beans in spring, before the last frost of the year has passed.\par}"#
+        let doc = try Importer.parse(Data(rtf.utf8), fileName: "plan.rtf", type: .rtf)
+        XCTAssertEqual(doc.headings.first?.text, "Garden plan")
+    }
+
+    func testFileOpensFromDisk() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("plan.md")
+        try Data(sample.utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        assertStructure(try await Importer.load(from: url))
+    }
+
+    /// Phone photos are stored sideways with a "turn me" flag.
+    func testSidewaysPhotoIsTurnedUpright() async throws {
+        let upright = try XCTUnwrap(TextImageRenderer.image(text: "Plant the beans in spring\nWater the kale in June",
+                                                            fontSize: 64, theme: .blackOnWhite, width: 1200))
+        let turned = CIImage(cgImage: upright).oriented(.left)
+        let stored = try XCTUnwrap(CIContext().createCGImage(turned, from: turned.extent))
+        XCTAssertEqual(stored.width, upright.height)
+
+        let data = NSMutableData()
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, stored, [kCGImagePropertyOrientation: 6] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+
+        let opened = try OCR.cgImage(from: data as Data)
+        XCTAssertEqual(opened.width, upright.width)
+        XCTAssertEqual(opened.height, upright.height)
+
+        let doc = try await Importer.load(photo: data as Data)
+        XCTAssertEqual(doc.blocks.first?.text, "Image description")
+        XCTAssertTrue(doc.plainText.localizedCaseInsensitiveContains("beans in spring"), doc.plainText)
+        print("PHOTO DESCRIPTION: \(doc.blocks[1].text)")
+    }
+
+    /// VoiceOver's own heading and table commands use rotors of the system types.
+    /// Under names of our own, VoiceOver says "Heading not found".
+    @MainActor
+    func testVoiceOverCanJumpToHeadingsAndTables() throws {
+        let reading = ReadingText(document())
+        let view = ReadingTextView(reading: reading, caret: .constant(0), jump: .constant(nil))
+        let coordinator = view.makeCoordinator()
+        let text = reading.text.string as NSString
+        #if os(iOS)
+        let tv = UITextView()
+        coordinator.load(reading, into: tv)
+        let rotors = try XCTUnwrap(tv.accessibilityCustomRotors)
+        XCTAssertEqual(rotors.map(\.systemRotorType), [.heading, .table])
+        func stops(_ rotor: UIAccessibilityCustomRotor) -> [String] {
+            var found: [String] = []
+            let search = UIAccessibilityCustomRotorSearchPredicate()
+            search.searchDirection = .next
+            search.currentItem = UIAccessibilityCustomRotorItemResult(targetElement: tv, targetRange: nil)
+            while let item = rotor.itemSearchBlock(search), let range = item.targetRange, found.count < 9 {
+                found.append(tv.text(in: range) ?? "")
+                search.currentItem = item
+            }
+            return found
+        }
+        #else
+        let tv = NSTextView()
+        coordinator.load(reading, into: tv)
+        let rotors = tv.accessibilityCustomRotors()
+        XCTAssertEqual(rotors.map(\.type), [.heading, .table])
+        func stops(_ rotor: NSAccessibilityCustomRotor) -> [String] {
+            var found: [String] = []
+            let search = NSAccessibilityCustomRotor.SearchParameters()
+            search.searchDirection = .next
+            while let item = rotor.itemSearchDelegate?.rotor(rotor, resultFor: search), found.count < 9 {
+                found.append(text.substring(with: item.targetRange))
+                search.currentItem = item
+            }
+            return found
+        }
+        #endif
+        XCTAssertEqual(stops(rotors[0]), ["Garden plan", "Tools"])
+        XCTAssertEqual(stops(rotors[1]).count, 1)
+        XCTAssertGreaterThan(text.length, 0)
+    }
+
+    #if os(iOS)
+    /// Headings must keep growing with the person's text size.
+    @MainActor
+    func testHeadingsFollowTextSize() throws {
+        let reading = ReadingText(document())
+        let font = try XCTUnwrap(reading.text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+
+        let tv = UITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        tv.adjustsFontForContentSizeCategory = true
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.addSubview(tv)
+        window.isHidden = false
+        tv.attributedText = reading.text
+
+        func headingSize(_ category: UIContentSizeCategory) -> CGFloat {
+            window.traitOverrides.preferredContentSizeCategory = category
+            window.updateTraitsIfNeeded()
+            window.layoutIfNeeded()
+            return (tv.attributedText.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)?.pointSize ?? 0
+        }
+        let normal = headingSize(.large)
+        let largest = headingSize(.accessibilityExtraExtraExtraLarge)
+        print("HEADING SIZES: \(normal) then \(largest)")
+        XCTAssertGreaterThan(largest, normal * 1.3)
+    }
+    #endif
+}

@@ -5,21 +5,79 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push replaces a run that's still going.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    runs-on: macos-15
+  test:
+    name: Test on ${{ matrix.device }}
+    # The App Store only takes apps built with Xcode 26 or later.
+    runs-on: macos-26
     strategy:
       fail-fast: false
       matrix:
-        sdk: [macosx, iphonesimulator]
+        device: [Mac, iPhone 17, iPad (A16)]
     steps:
       - uses: actions/checkout@v4
-      - name: Build for ${{ matrix.sdk }}
+      - name: Test
+        run: |
+          if [ "$DEVICE" = Mac ]; then
+            destination="platform=macOS"
+          else
+            id="$(xcrun simctl list devices available -j | jq -r --arg n "$DEVICE" '[.devices[][] | select(.name == $n)] | last | .udid')"
+            defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true
+            open -a Simulator --args -CurrentDeviceUDID "$id"
+            xcrun simctl boot "$id" || true
+            xcrun simctl bootstatus "$id" -b
+            destination="id=$id"
+          fi
+          # Simulators sometimes drop a key press, so a failed test gets two more tries.
+          # Signed for this machine only. The hardened runtime would refuse to load the tests.
+          xcodebuild test \
+            -project eazyConverter.xcodeproj \
+            -scheme eazyConverter \
+            -destination "$destination" \
+            -resultBundlePath "$RUNNER_TEMP/results.xcresult" \
+            -retry-tests-on-failure -test-iterations 3 \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" ENABLE_HARDENED_RUNTIME=NO
+        env:
+          DEVICE: ${{ matrix.device }}
+      - name: Save the test screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/results.xcresult" --output-path "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots ${{ matrix.device }}
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7
+
+  release-build:
+    name: Release build for ${{ matrix.sdk }}
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [macosx, iphoneos]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
         run: |
           xcodebuild \
             -project eazyConverter.xcodeproj \
             -target eazyConverter \
             -sdk ${{ matrix.sdk }} \
-            -configuration Debug \
+            -configuration Release \
+            SYMROOT="$RUNNER_TEMP/build" \
             CODE_SIGNING_ALLOWED=NO \
             build
+      - name: Check the finished app
+        run: |
+          app="$(find "$RUNNER_TEMP/build" -name eazyConverter.app -maxdepth 2)"
+          plist="$app/Info.plist"; [ -f "$plist" ] || plist="$app/Contents/Info.plist"
+          plutil -p "$plist"
+          find "$app" -name '*.xcprivacy' -o -name 'Assets.car' -o -name 'AppIcon*'
+          test -n "$(find "$app" -name PrivacyInfo.xcprivacy)"
+          test -n "$(find "$app" -name Assets.car)"

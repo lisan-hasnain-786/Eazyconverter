@@ -1,6 +1,7 @@
 import SwiftUI
 #if os(iOS)
 import UIKit
+import GameController
 #else
 import AppKit
 #endif
@@ -130,10 +131,16 @@ private enum Fonts {
         UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular))
     }
     static var textColor: UIColor { .label }
+    /// Bold, and still tied to its text style, so it grows and shrinks with the
+    /// person's text size while the document is open.
     static func heading(_ level: Int) -> UIFont {
-        let base = UIFont.preferredFont(forTextStyle: style(level))
-        guard let bold = base.fontDescriptor.withSymbolicTraits(.traitBold) else { return base }
-        return UIFont(descriptor: bold, size: 0)
+        let textStyle = style(level)
+        let base = UIFont.preferredFont(forTextStyle: textStyle,
+                                        compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+        guard let bold = base.fontDescriptor.withSymbolicTraits(.traitBold) else {
+            return .preferredFont(forTextStyle: textStyle)
+        }
+        return UIFontMetrics(forTextStyle: textStyle).scaledFont(for: UIFont(descriptor: bold, size: base.pointSize))
     }
     private static func style(_ level: Int) -> UIFont.TextStyle {
         [.largeTitle, .title1, .title2, .title3, .headline, .headline][max(0, min(level, 6) - 1)]
@@ -178,11 +185,9 @@ struct ReadingTextView: NSViewRepresentable {
         tv.isAutomaticSpellingCorrectionEnabled = false
         tv.textContainerInset = NSSize(width: 20, height: 16)
         tv.setAccessibilityLabel("Document text, read only")
-        tv.setAccessibilityHelp("Use the arrow keys to read by line, word or character. Use the rotor for headings, tables and pages.")
+        tv.setAccessibilityHelp("Use the arrow keys to read by line, word or character. Use the rotor for headings and tables.")
         context.coordinator.load(reading, into: tv)
-        DispatchQueue.main.async {
-            tv.window?.makeFirstResponder(tv)
-        }
+        context.coordinator.takeFocus(tv)
         return scroll
     }
 
@@ -213,15 +218,58 @@ struct ReadingTextView: NSViewRepresentable {
             tv.textStorage?.setAttributedString(reading.text)
             tv.setSelectedRange(NSRange(location: 0, length: 0))
             loaded = reading.text.string
-            sources = [("Headings", reading.headings), ("Tables", reading.tables), ("Pages", reading.pages)]
-                .filter { !$0.1.isEmpty }
-                .map { RotorSource(name: $0.0, marks: $0.1, textView: tv) }
-            tv.setAccessibilityCustomRotors(sources.map { NSAccessibilityCustomRotor(label: $0.name, itemSearchDelegate: $0) })
+            // System rotor types, not our own names, so VoiceOver's own commands for the
+            // next heading and next table work here too.
+            let rotors: [(NSAccessibilityCustomRotor.RotorType, [ReadingText.Mark])] = [(.heading, reading.headings), (.table, reading.tables)]
+            sources = rotors.filter { !$0.1.isEmpty }.map { RotorSource(type: $0.0, marks: $0.1, textView: tv) }
+            tv.setAccessibilityCustomRotors(sources.map { NSAccessibilityCustomRotor(rotorType: $0.type, itemSearchDelegate: $0) })
         }
 
         func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
             announce("Read only")
             return false
+        }
+
+        /// Puts the keyboard, and VoiceOver with it, in the document as it opens.
+        /// A closing file panel gives focus back to whatever had it before, which is gone by
+        /// then, so this waits for the panel and then checks that the focus stayed.
+        func takeFocus(_ tv: NSTextView) {
+            Task { @MainActor [weak tv] in
+                var settled = 0
+                for _ in 1...30 where settled < 6 {
+                    guard let tv else { return }
+                    if let window = tv.window, window.attachedSheet == nil {
+                        // The person may already have moved on to another control.
+                        let nowhere = window.firstResponder === window || window.firstResponder == nil
+                        if settled == 0 || nowhere, window.firstResponder !== tv { window.makeFirstResponder(tv) }
+                        settled += 1
+                    }
+                    try? await Task.sleep(for: .milliseconds(150))
+                }
+            }
+        }
+
+        /// Tab and Shift-Tab leave the document, like any other control. Without this,
+        /// Tab counts as typing and focus gets stuck here (WCAG 2.2 SC 2.1.2).
+        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            switch commandSelector {
+            case #selector(NSResponder.insertTab(_:)):
+                leave(textView) { $0.selectNextKeyView(textView) }
+                return true
+            case #selector(NSResponder.insertBacktab(_:)):
+                leave(textView) { $0.selectPreviousKeyView(textView) }
+                return true
+            default:
+                return false
+            }
+        }
+
+        private func leave(_ textView: NSTextView, _ move: (NSWindow) -> Void) {
+            guard let window = textView.window else { return }
+            move(window)
+            // With keyboard navigation off there may be nothing to move to. Let go anyway;
+            // the next Tab comes back to the document.
+            if window.firstResponder === textView { window.makeFirstResponder(nil) }
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
@@ -231,14 +279,14 @@ struct ReadingTextView: NSViewRepresentable {
         }
     }
 
-    /// Feeds one VoiceOver custom rotor (Headings, Tables or Pages).
+    /// Feeds one VoiceOver rotor (headings or tables).
     final class RotorSource: NSObject, NSAccessibilityCustomRotorItemSearchDelegate {
-        let name: String
+        let type: NSAccessibilityCustomRotor.RotorType
         let marks: [ReadingText.Mark]
         weak var textView: NSTextView?
 
-        init(name: String, marks: [ReadingText.Mark], textView: NSTextView) {
-            self.name = name
+        init(type: NSAccessibilityCustomRotor.RotorType, marks: [ReadingText.Mark], textView: NSTextView) {
+            self.type = type
             self.marks = marks
             self.textView = textView
         }
@@ -264,6 +312,82 @@ struct ReadingTextView: NSViewRepresentable {
 // MARK: - iPhone and iPad
 
 #if os(iOS)
+/// The document's text area on iPhone and iPad.
+///
+/// Touch only: it isn't editable, so VoiceOver reads it as plain text.
+/// With a hardware keyboard: it becomes editable, because that's the only way iOS
+/// gives a text cursor that the arrow keys move and VoiceOver follows. No on-screen
+/// keyboard appears, and the coordinator refuses every change.
+final class ReaderTextView: UITextView {
+    private var keyboardObservers: [NSObjectProtocol] = []
+
+    static var hasKeyboard: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-pretendHardwareKeyboard") { return true }
+        #endif
+        return GCKeyboard.coalesced != nil
+    }
+
+    func prepareForReading() {
+        inputView = UIView()       // never show the on-screen keyboard
+        inputAssistantItem.leadingBarButtonGroups = []
+        inputAssistantItem.trailingBarButtonGroups = []
+        autocorrectionType = .no
+        spellCheckingType = .no
+        smartQuotesType = .no
+        smartDashesType = .no
+        smartInsertDeleteType = .no
+        if #available(iOS 18.0, *) { writingToolsBehavior = .none }
+        isEditable = Self.hasKeyboard
+        for name in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
+            keyboardObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.keyboardChanged() }
+            })
+        }
+    }
+
+    private func keyboardChanged() {
+        let editable = Self.hasKeyboard
+        guard editable != isEditable else { return }
+        if !editable { resignFirstResponder() }
+        isEditable = editable
+    }
+
+    deinit { keyboardObservers.forEach(NotificationCenter.default.removeObserver) }
+
+    /// Puts VoiceOver, and the keyboard if there is one, in the document as it opens.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        Task { @MainActor [weak self] in
+            // Let the file picker or sheet finish closing first.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, self.window != nil else { return }
+            if self.isEditable { self.becomeFirstResponder() }
+            UIAccessibility.post(notification: .screenChanged, argument: self)
+        }
+    }
+
+    /// Tab and Shift-Tab leave the document, like any other control, instead of
+    /// counting as typing and trapping the keyboard here (WCAG 2.2 SC 2.1.2).
+    override var keyCommands: [UIKeyCommand]? {
+        let leave = [UIKeyModifierFlags(), .shift].map { flags in
+            let command = UIKeyCommand(input: "\t", modifierFlags: flags, action: #selector(leaveDocument))
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+        return (super.keyCommands ?? []) + leave
+    }
+
+    @objc private func leaveDocument() { resignFirstResponder() }
+
+    /// Reading and copying only.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        let allowed: [Selector] = [#selector(copy(_:)), #selector(select(_:)), #selector(selectAll(_:)), #selector(leaveDocument)]
+        return allowed.contains(action) && super.canPerformAction(action, withSender: sender)
+    }
+}
+
 struct ReadingTextView: UIViewRepresentable {
     let reading: ReadingText
     @Binding var caret: Int
@@ -271,21 +395,22 @@ struct ReadingTextView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIView(context: Context) -> UITextView {
-        let tv = UITextView()
-        tv.isEditable = false
+    func makeUIView(context: Context) -> ReaderTextView {
+        let tv = ReaderTextView()
+        tv.prepareForReading()
         tv.isSelectable = true
         tv.adjustsFontForContentSizeCategory = true
         tv.backgroundColor = .systemBackground
         tv.textContainerInset = UIEdgeInsets(top: 16, left: 12, bottom: 16, right: 12)
         tv.delegate = context.coordinator
-        tv.accessibilityLabel = "Document text"
-        tv.accessibilityHint = "Swipe up or down to read by line, word or character, or use the arrow keys. Use the rotor for headings, tables and pages."
+        tv.textDropDelegate = context.coordinator
+        tv.accessibilityLabel = "Document text, read only"
+        tv.accessibilityHint = "Swipe up or down to read by line, word or character, or use the arrow keys. Use the rotor for headings and tables."
         context.coordinator.load(reading, into: tv)
         return tv
     }
 
-    func updateUIView(_ tv: UITextView, context: Context) {
+    func updateUIView(_ tv: ReaderTextView, context: Context) {
         context.coordinator.parent = self
         if context.coordinator.loaded != reading.text.string {
             context.coordinator.load(reading, into: tv)
@@ -294,13 +419,14 @@ struct ReadingTextView: UIViewRepresentable {
             let r = NSRange(location: min(location, tv.text.utf16.count), length: 0)
             tv.selectedRange = r
             tv.scrollRangeToVisible(r)
+            if tv.isEditable { tv.becomeFirstResponder() }
             UIAccessibility.post(notification: .layoutChanged, argument: tv)
             DispatchQueue.main.async { jump = nil }
         }
     }
 
     @MainActor
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UITextDropDelegate {
         var parent: ReadingTextView
         var loaded = ""
 
@@ -308,14 +434,16 @@ struct ReadingTextView: UIViewRepresentable {
 
         func load(_ reading: ReadingText, into tv: UITextView) {
             tv.attributedText = reading.text
+            // Setting the text leaves the cursor at the end, so reading aloud would start there.
+            tv.selectedRange = NSRange(location: 0, length: 0)
             loaded = reading.text.string
-            tv.accessibilityCustomRotors = [("Headings", reading.headings), ("Tables", reading.tables), ("Pages", reading.pages)]
-                .filter { !$0.1.isEmpty }
-                .map { name, marks in rotor(name, marks, tv) }
+            // System rotor types, so these are VoiceOver's own Headings and Tables, not a second pair.
+            let rotors: [(UIAccessibilityCustomRotor.SystemRotorType, [ReadingText.Mark])] = [(.heading, reading.headings), (.table, reading.tables)]
+            tv.accessibilityCustomRotors = rotors.filter { !$0.1.isEmpty }.map { type, marks in rotor(type, marks, tv) }
         }
 
-        private func rotor(_ name: String, _ marks: [ReadingText.Mark], _ tv: UITextView) -> UIAccessibilityCustomRotor {
-            UIAccessibilityCustomRotor(name: name) { [weak tv] predicate in
+        private func rotor(_ type: UIAccessibilityCustomRotor.SystemRotorType, _ marks: [ReadingText.Mark], _ tv: UITextView) -> UIAccessibilityCustomRotor {
+            UIAccessibilityCustomRotor(systemType: type) { [weak tv] predicate in
                 guard let tv else { return nil }
                 let forward = predicate.searchDirection == .next
                 var current = forward ? -1 : Int.max
@@ -331,6 +459,16 @@ struct ReadingTextView: UIViewRepresentable {
                 tv.scrollRangeToVisible(mark.range)
                 return UIAccessibilityCustomRotorItemResult(targetElement: tv, targetRange: textRange)
             }
+        }
+
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            announce("Read only")
+            return false
+        }
+
+        func textDroppableView(_ textDroppableView: UIView & UITextDroppable,
+                               proposalForDrop drop: UITextDropRequest) -> UITextDropProposal {
+            UITextDropProposal(operation: .cancel)
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {

@@ -21,6 +21,35 @@ final class SpeechReader: NSObject, ObservableObject {
     override init() {
         super.init()
         synth.delegate = self
+        #if os(iOS)
+        // A phone call or alarm stops the voice. Show that as paused, so Resume works.
+        interruptions = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
+            guard began else { return }
+            MainActor.assumeIsolated { self?.pause() }
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private var interruptions: NSObjectProtocol?
+    deinit { interruptions.map(NotificationCenter.default.removeObserver) }
+    #endif
+
+    /// While reading, speak even with the silent switch on, like an audiobook, and lower
+    /// other audio. When reading stops, give the sound back so music returns to full volume.
+    private func useAudioSession(_ active: Bool) {
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        if active {
+            try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try? session.setActive(true)
+        } else {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        #endif
     }
 
     func load(_ doc: DocumentModel?) {
@@ -32,6 +61,7 @@ final class SpeechReader: NSObject, ObservableObject {
     func play(from index: Int? = nil) {
         guard !blocks.isEmpty else { return }
         if state == .paused, index == nil {
+            useAudioSession(true)
             synth.continueSpeaking()
             state = .speaking
             return
@@ -52,6 +82,7 @@ final class SpeechReader: NSObject, ObservableObject {
 
     func stop() {
         synth.stopSpeaking(at: .immediate)
+        if state != .idle { useAudioSession(false) }
         state = .idle
         currentIndex = nil
     }
@@ -89,11 +120,7 @@ final class SpeechReader: NSObject, ObservableObject {
             utterance.rate = Float(rate)
         }
         utterance.postUtteranceDelay = blocks[index].isHeading ? 0.35 : 0.15
-        #if os(iOS)
-        // Speak even when the ring/silent switch is on silent, like an audiobook.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
-        #endif
+        useAudioSession(true)
         state = .speaking
         synth.speak(utterance)
     }
@@ -103,8 +130,7 @@ final class SpeechReader: NSObject, ObservableObject {
         if i + 1 < blocks.count {
             speak(at: i + 1)
         } else {
-            state = .idle
-            currentIndex = nil
+            stop()
             announce("End of document")
         }
     }

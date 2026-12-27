@@ -9,7 +9,7 @@ struct DocumentView: View {
 
     let doc: DocumentModel
     @ObservedObject var reader: SpeechReader
-    var onBack: () -> Void = {}
+    var onConvert: () -> Void = {}
 
     @State private var mode: Mode = .text
     @State private var reading: ReadingText?
@@ -62,7 +62,8 @@ struct DocumentView: View {
             nextHeading: { reader.nextSection() },
             previousHeading: { reader.previousSection() },
             showHeadings: { showOutline = true },
-            toggleView: toggleView
+            toggleView: toggleView,
+            convert: onConvert
         )
     }
 
@@ -87,8 +88,9 @@ struct DocumentView: View {
                 }
             }
         } label: {
-            Label("Read aloud and navigate", systemImage: "speaker.wave.2")
+            ToolbarMenuLabel(name: "Read aloud and navigate", symbol: "speaker.wave.2")
         }
+        .accessibilityLabel("Read aloud and navigate")
     }
 
     private var playTitle: String {
@@ -105,8 +107,17 @@ struct DocumentView: View {
     }
 
     private func toggleView() {
+        // Go on from the same place in the new view.
+        let index = startIndex ?? doc.blocks.firstIndex { !isPageMarker($0) }
         mode = mode == .text ? .structure : .text
         announce(mode == .text ? "Text view" : "One item at a time")
+        if mode == .structure, let index {
+            scrollTarget = doc.blocks[index].id
+            Task {
+                try? await Task.sleep(for: .milliseconds(900))
+                focusedBlock = doc.blocks[index].id
+            }
+        }
     }
 
     private var startIndex: Int? {
@@ -128,6 +139,10 @@ struct DocumentView: View {
                     try? await Task.sleep(for: .milliseconds(500))
                     jump = r.location
                 }
+                #if os(macOS)
+                // VoiceOver starts over from the document's first line, so say where the cursor went.
+                announceAfterClosing("\(doc.blocks[i].text), heading level \(doc.blocks[i].headingLevel ?? 1)")
+                #endif
             }
         case .structure:
             selection = id
@@ -144,12 +159,12 @@ struct DocumentView: View {
     private var structureView: some View {
         ScrollViewReader { proxy in
             structureList
-                .accessibilityRotor("Headings") {
+                .accessibilityRotor(.headings) {
                     ForEach(doc.headings) { h in
                         AccessibilityRotorEntry(Text("\(h.text), level \(h.headingLevel ?? 1)"), id: h.id)
                     }
                 }
-                .accessibilityRotor("Tables") {
+                .accessibilityRotor(.tables) {
                     ForEach(doc.blocks.filter { if case .table = $0.kind { return true } else { return false } }) { t in
                         AccessibilityRotorEntry(Text(tableName(t)), id: t.id)
                     }
@@ -333,6 +348,15 @@ struct OutlineSheet: View {
 
     var body: some View {
         NavigationStack {
+            #if os(macOS)
+            ChoiceList(name: "Headings", action: "Go", choices: doc.headings.map { h in
+                .init(id: h.id, title: h.text, spoken: "\(h.text), heading level \(h.headingLevel ?? 1)",
+                      indent: CGFloat((h.headingLevel ?? 1) - 1) * 16)
+            }, choose: go)
+            .overlay { noHeadings }
+            .navigationTitle("Go to heading")
+            .toolbar { closeButton }
+            #else
             List(doc.headings) { h in
                 Button {
                     go(h.id)
@@ -343,22 +367,28 @@ struct OutlineSheet: View {
                 }
                 .accessibilityLabel("\(h.text), heading level \(h.headingLevel ?? 1)")
             }
-            .overlay {
-                if doc.headings.isEmpty {
-                    ContentUnavailableView("No headings", systemImage: "list.bullet.indent",
-                                           description: Text("This document has no headings. Use the Pages rotor or read from the start."))
-                }
-            }
+            .overlay { noHeadings }
             .navigationTitle("Go to heading")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
+            .toolbar { closeButton }
+            #endif
         }
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 480)
         #endif
+    }
+
+    @ViewBuilder
+    private var noHeadings: some View {
+        if doc.headings.isEmpty {
+            ContentUnavailableView("No headings", systemImage: "list.bullet.indent",
+                                   description: Text("This document has no headings. Read it from the start instead."))
+        }
+    }
+
+    private var closeButton: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Close") { dismiss() }
+        }
     }
 }
 
@@ -373,6 +403,7 @@ struct DocCommands {
     var previousHeading: () -> Void
     var showHeadings: () -> Void
     var toggleView: () -> Void
+    var convert: () -> Void
 }
 
 struct DocCommandsKey: FocusedValueKey {
@@ -411,6 +442,10 @@ struct DocumentMenu: View {
         Divider()
         Button("Switch between text and one item at a time") { commands?.toggleView() }
             .keyboardShortcut("t", modifiers: [.command, .shift])
+            .disabled(commands == nil)
+        Divider()
+        Button("Convert and save…") { commands?.convert() }
+            .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(commands == nil)
     }
 }

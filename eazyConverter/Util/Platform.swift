@@ -38,7 +38,20 @@ enum Pasteboard {
 /// (the native equivalent of a web status message, WCAG 2.2 SC 4.1.3).
 @MainActor
 func announce(_ message: String) {
-    AccessibilityNotification.Announcement(message).post()
+    // High priority, so a screen change at the same moment doesn't cut it off.
+    var spoken = AttributedString(message)
+    spoken.accessibilitySpeechAnnouncementPriority = .high
+    AccessibilityNotification.Announcement(spoken).post()
+}
+
+/// The same, for the result of a save screen. VoiceOver talks over a message that comes
+/// while the screen is closing, so this waits until it's back in the window.
+@MainActor
+func announceAfterClosing(_ message: String) {
+    Task {
+        try? await Task.sleep(for: .milliseconds(1200))
+        announce(message)
+    }
 }
 
 extension UTType {
