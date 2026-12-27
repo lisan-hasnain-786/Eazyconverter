@@ -109,7 +109,8 @@ final class ItemListView: NSView {
     private var frames: [NSRect] = []
     private var measuredWidth: CGFloat = 0
     private var elements: [ItemElement] = []
-    private(set) var current = 0
+    private(set) var current = 0 { didSet { anchor = current } }
+    private var anchor = 0
 
     private static let margin: CGFloat = 16
     private static let gap: CGFloat = 12
@@ -304,7 +305,15 @@ final class ItemListView: NSView {
     /// every item itself, which stops working in a book-length document.
     override func accessibilityRole() -> NSAccessibility.Role? { NSAccessibility.Role(rawValue: "AXWebArea") }
     override func accessibilityLabel() -> String? { "Document, one item at a time" }
-    override func accessibilityChildren() -> [Any]? { elements }
+    override func accessibilityChildren() -> [Any]? { Array(elements[near]) }
+
+    /// The items VoiceOver gets as this view's children. In a long document that's only the ones
+    /// around the last place it went, because macOS 15 fetches every child before each move and
+    /// stops responding. It finds everything further away by searching.
+    private var near: Range<Int> {
+        guard elements.count > 500 else { return elements.indices }
+        return max(0, anchor - 100)..<min(elements.count, anchor + 100)
+    }
     override func accessibilityVisibleChildren() -> [Any]? {
         let visible = visibleRect
         return elements[firstItem(endingBelow: visible.minY)...].prefix { frames[$0.index].minY < visible.maxY }.map { $0 }
@@ -318,16 +327,20 @@ final class ItemListView: NSView {
     }
 
     // Quick answers about the children, so that nothing walks the whole list for each item.
-    override func accessibilityIndex(ofChild child: Any) -> Int { (child as? ItemElement)?.index ?? NSNotFound }
+    override func accessibilityIndex(ofChild child: Any) -> Int {
+        guard let index = (child as? ItemElement)?.index, near.contains(index) else { return NSNotFound }
+        return index - near.lowerBound
+    }
     override func accessibilityArrayAttributeCount(_ attribute: NSAccessibility.Attribute) -> Int {
-        attribute == .children ? elements.count : super.accessibilityArrayAttributeCount(attribute)
+        attribute == .children ? near.count : super.accessibilityArrayAttributeCount(attribute)
     }
     override func accessibilityArrayAttributeValues(_ attribute: NSAccessibility.Attribute, index: Int, maxCount: Int) -> [Any] {
         guard attribute == .children else {
             return super.accessibilityArrayAttributeValues(attribute, index: index, maxCount: maxCount)
         }
-        guard elements.indices.contains(index) else { return [] }
-        return Array(elements[index..<min(elements.count, index + maxCount)])
+        let children = elements[near]
+        guard index >= 0, index < children.count else { return [] }
+        return Array(children.dropFirst(index).prefix(maxCount))
     }
 
     override func accessibilityParameterizedAttributeNames() -> [NSAccessibility.ParameterizedAttribute] {
@@ -358,6 +371,8 @@ final class ItemListView: NSView {
             }
             i += step
         }
+        // VoiceOver is about to go to a single answer, so the items around it are the ones to offer.
+        if limit == 1, let next = found.first { anchor = next.index }
         return attribute == Self.count ? found.count as Any : found as Any
     }
 

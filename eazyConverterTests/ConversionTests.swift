@@ -186,14 +186,21 @@ final class ConversionTests: XCTestCase {
 
     /// A book-length document must open in the one-item view without a wait.
     @MainActor
-    func testOneItemViewIsQuickWithALongDocument() {
+    func testOneItemViewIsQuickWithALongDocument() throws {
         let blocks = (1...10_000).map { Block(kind: $0 % 10 == 1 ? .heading(level: 2) : .paragraph, text: "Paragraph \($0) has a sentence or two in it, like most do in a book.") }
         let list = ItemListView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
         let start = Date()
         list.load(DocumentModel(title: "Book", sourceFileName: "book.txt", blocks: blocks))
         let seconds = Date().timeIntervalSince(start)
         print("LONG DOCUMENT: \(seconds) seconds")
-        XCTAssertEqual(list.accessibilityChildren()?.count, 10_000)
+        // VoiceOver only gets the items nearby, and searches for the rest.
+        XCTAssertLessThan(list.accessibilityChildren()?.count ?? .max, 500)
+        let question: [String: Any] = ["AXSearchKey": "AXHeadingSearchKey", "AXDirection": "AXDirectionPrevious", "AXResultsLimit": 1]
+        let answer = list.accessibilityAttributeValue(.init(rawValue: "AXUIElementsForSearchPredicate"), forParameter: question)
+        let heading = try XCTUnwrap((answer as? [ItemElement])?.first)
+        XCTAssertEqual(heading.accessibilityLabel(), blocks[9_990].text)
+        XCTAssertTrue((list.accessibilityChildren() as? [ItemElement])?.contains { $0 === heading } ?? false)
+        XCTAssertNotEqual(list.accessibilityIndex(ofChild: heading), NSNotFound)
         XCTAssertLessThan(seconds, 5)
     }
     #endif
