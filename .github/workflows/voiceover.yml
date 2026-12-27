@@ -1,9 +1,9 @@
 name: VoiceOver check
 on:
   push:
-    branches: [voiceover-check]
+    branches: [voiceover-check-2]
 concurrency:
-  group: voiceover1
+  group: voiceover2
   cancel-in-progress: true
 jobs:
   voiceover:
