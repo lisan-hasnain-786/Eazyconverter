@@ -9,7 +9,7 @@ Thanks for helping. eazyConverter is built for screen reader and keyboard users 
    - Every control has a clear spoken name.
    - Everything can be reached with Tab and Shift-Tab and used with Space or Return.
    - The document can still be read with the arrow keys in Text view.
-   - Headings, Tables and Pages rotors still work.
+   - Headings and Tables rotors still work.
    - Status messages, such as "Saved", are announced without moving focus.
 3. Don't add keyboard shortcuts that are a single letter, number or symbol. Every shortcut must include Command.
 4. Don't add networking, analytics, third-party code, or anything that saves user content. See PRIVACY.md.

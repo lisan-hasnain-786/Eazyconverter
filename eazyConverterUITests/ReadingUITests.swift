@@ -89,47 +89,63 @@ final class ReadingUITests: XCTestCase {
         picture("read-menu")
     }
 
+    /// After Tab, the arrow keys must no longer reach the document's cursor.
     func testTabLeavesTheDocument() {
         launch(["-pretendHardwareKeyboard"])
         openSample()
-        let focused = NSPredicate(format: "hasKeyboardFocus == true")
-        expectation(for: focused, evaluatedWith: documentText)
-        waitForExpectations(timeout: 5)
         app.typeKey(.tab, modifierFlags: [])
         sleep(1)
-        let stuck = documentText.value(forKey: "hasKeyboardFocus") as? Bool ?? false
-        XCTAssertFalse(stuck, "Tab should move out of the document")
+        app.typeKey(.downArrow, modifierFlags: [])
+        openReadMenu()
+        XCTAssertTrue(command("Read aloud from the start").waitForExistence(timeout: 5), "Tab should move out of the document")
     }
 
-    func testShortcuts() {
+    private func pressShortcut(_ key: String) {
         launch(["-pretendHardwareKeyboard"])
         openSample()
+        app.typeKey(key, modifierFlags: [.command, .shift])
+    }
 
-        app.typeKey("h", modifierFlags: [.command, .shift])
-        let heading = app.buttons["Tools, heading level 2"].firstMatch
-        XCTAssertTrue(heading.waitForExistence(timeout: 5), "Command-Shift-H should list the headings")
+    func testShortcutHeadings() {
+        pressShortcut("h")
+        let heading = app.descendants(matching: .any)["Tools, heading level 2"].firstMatch
+        let listed = heading.waitForExistence(timeout: 5)
+        XCTAssertTrue(listed, "Command-Shift-H should list the headings")
         picture("headings")
+        guard listed else { print("HEADINGS, app state \(app.state.rawValue):\n\(app.debugDescription.prefix(6000))"); return }
         press(heading)
         XCTAssertTrue(documentText.waitForExistence(timeout: 5))
-        sleep(1)
+        sleep(2)
+        openReadMenu()
+        XCTAssertTrue(command("Read aloud from the cursor").waitForExistence(timeout: 5), "The cursor should be at the heading")
+    }
 
-        app.typeKey("t", modifierFlags: [.command, .shift])
-        XCTAssertTrue(app.staticTexts["Plant the beans."].firstMatch.waitForExistence(timeout: 5),
-                      "Command-Shift-T should show one item at a time")
+    func testShortcutOneItemAtATime() {
+        pressShortcut("t")
+        XCTAssertTrue(app.staticTexts["Plant the beans."].firstMatch.waitForExistence(timeout: 5))
         picture("one-item-at-a-time")
         app.typeKey("t", modifierFlags: [.command, .shift])
         XCTAssertTrue(documentText.waitForExistence(timeout: 5))
+    }
 
-        app.typeKey("s", modifierFlags: [.command, .shift])
-        XCTAssertTrue(command("Save as PDF…").waitForExistence(timeout: 5),
-                      "Command-Shift-S should offer the formats")
+    func testShortcutConvert() {
+        pressShortcut("s")
+        let offered = command("Save as PDF…").waitForExistence(timeout: 5)
+        XCTAssertTrue(offered, "Command-Shift-S should offer the formats")
         picture("convert")
-        app.typeKey(.escape, modifierFlags: [])
-        sleep(1)
+        if !offered { print("CONVERT:\n\(app.debugDescription.prefix(6000))") }
+    }
 
-        app.typeKey("u", modifierFlags: [.command, .shift])
-        XCTAssertTrue(app.buttons["Upload file to convert"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertFalse(documentText.exists, "Command-Shift-U should go back to the upload screen")
+    func testShortcutBackToUpload() {
+        pressShortcut("u")
+        XCTAssertTrue(app.buttons["Type or paste text"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(documentText.exists)
+    }
+
+    func testShortcutReadAloud() {
+        pressShortcut("r")
+        openReadMenu()
+        XCTAssertTrue(command("Pause reading").waitForExistence(timeout: 5), "Command-Shift-R should start reading")
     }
 
     #if os(iOS)
@@ -161,11 +177,14 @@ final class ReadingUITests: XCTestCase {
         print("SAVE SCREEN:\n\(app.debugDescription)")
     }
 
-    func testLargestText() {
+    func testLargestText() throws {
         launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(app.buttons["Upload file to convert"].firstMatch.waitForExistence(timeout: 20))
         picture("largest-text-start")
+        try audit("start, largest text")
         openSample()
         picture("largest-text-document")
+        try audit("document, largest text")
     }
     #endif
 

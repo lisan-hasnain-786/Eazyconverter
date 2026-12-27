@@ -30,7 +30,7 @@ Once the project has an Apple Developer ID, releases will be signed and notarize
 
 ## Build and run
 
-You need Xcode 16 or later on macOS 14 or later.
+You need Xcode 16 or later on macOS 14 or later. Builds for the App Store need Xcode 26 or later.
 
 1. Open `eazyConverter.xcodeproj` in Xcode.
 2. Select the eazyConverter project in the navigator, then the eazyConverter target, then the "Signing & Capabilities" tab. Choose your team from the Team pop-up. A free personal Apple ID team works for running on your own devices.
@@ -55,7 +55,9 @@ The document screen shows only the document, nothing else. It opens in **Text** 
 - Left and Right Arrow read by character
 - Command-Up and Command-Down go to the start or end
 
-On iPhone, swipe up or down with the rotor set to Lines, Words or Characters, or use a keyboard's arrow keys.
+On iPhone and iPad, swipe up or down with the rotor set to Lines, Words or Characters. With a keyboard connected, the arrow keys work the same way as on a Mac, and no on-screen keyboard appears.
+
+Tab and Shift-Tab leave the document on Mac. On iPhone and iPad, Tab leaves it.
 
 Commands live in the **Document** menu in the menu bar (VO-M, then move to Document) and in the "Read aloud and navigate" toolbar button.
 
@@ -99,11 +101,11 @@ All shortcuts include Command, so they never clash with typing or with VoiceOver
 | Switch between text and one item at a time | Command-Shift-T |
 | Read from selected item (iPhone and iPad list) | Return |
 
-Everything else is reachable with Tab and Shift-Tab when Full Keyboard Access or "Keyboard navigation" is on in System Settings > Keyboard.
+Everything else is reachable with Tab and Shift-Tab when "Keyboard navigation" is on in System Settings > Keyboard on Mac, or Full Keyboard Access is on in Settings > Accessibility > Keyboards on iPhone and iPad.
 
 ## Image descriptions
 
-There's one upload button for everything. Choose "Upload file to convert" (Command-O) and pick a photo or screenshot. You get:
+Choose "Upload file to convert" (Command-O) and pick a photo or screenshot. On iPhone and iPad, "Choose a photo" opens your photo library. The app sees only the photo you choose. You get:
 
 - **Image description**: the picture's shape and size, what it likely shows (for example "sky, outdoor, building"), and how many people, faces, cats or dogs were found.
 - **Text in the picture**: any text, with large lines treated as headings.
@@ -160,7 +162,8 @@ This design avoids collecting personal data in the first place, which is the sim
 | `eazyConverter/Views/` | Screens, including the arrow-key reading view |
 | `eazyConverter/PrivacyInfo.xcprivacy` | Apple privacy manifest |
 | `eazyConverter.xcodeproj` | Xcode project |
-| `.github/workflows/build.yml` | Builds the Mac and iPhone simulator versions on every push |
+| `eazyConverterTests/`, `eazyConverterUITests/` | Tests that run on Mac, iPhone and iPad |
+| `.github/workflows/build.yml` | Tests on a Mac, an iPhone simulator and an iPad simulator, and makes release builds |
 | `.github/workflows/release.yml` | Builds, signs, notarizes and publishes the DMG when a version tag is pushed |
 | `RELEASING.md` | One-time signing setup and how to publish a release |
 | `PRIVACY.md` | Privacy policy, ready for the App Store listing |
@@ -169,7 +172,7 @@ This design avoids collecting personal data in the first place, which is the sim
 
 ## Known limits
 
-- The Mac app builds and runs. The iPhone and iPad build hasn't been tested on a device yet.
+- The iPhone and iPad versions are tested in Apple's simulators, not yet on a real device or with VoiceOver running.
 - PDF headings are a best guess, because most PDFs don't store structure reliably. Check them before you share an export.
 - Exported PDFs use Apple's PDF tagging API. Check one with PAC 2024 or Acrobat's accessibility checker before you rely on it for PDF/UA conformance.
 - Pictures inside Word and PDF files aren't carried over. Alt text from HTML images is kept as text.
