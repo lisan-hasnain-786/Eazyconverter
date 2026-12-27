@@ -19,8 +19,7 @@ struct DocumentView: View {
     @State private var scrollTarget: Block.ID?
     @State private var showOutline = false
     @AccessibilityFocusState private var focusedBlock: Block.ID?
-    @Namespace private var spots
-    private var variant: String { UserDefaults.standard.string(forKey: "variant") ?? "now" }
+    @Namespace private var tableStarts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -111,7 +110,11 @@ struct DocumentView: View {
     private func toggleView() {
         // Go on from the same place in the new view.
         let index = startIndex ?? doc.blocks.firstIndex { !isPageMarker($0) }
+        let began = Date()
         mode = mode == .text ? .structure : .text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            try? "SWITCH \(Date().timeIntervalSince(began)) blocks \(doc.blocks.count)".write(toFile: NSTemporaryDirectory() + "switch.txt", atomically: true, encoding: .utf8)
+        }
         announce(mode == .text ? "Text view" : "One item at a time")
         if mode == .structure, let index {
             scrollTarget = doc.blocks[index].id
@@ -160,7 +163,21 @@ struct DocumentView: View {
 
     private var structureView: some View {
         ScrollViewReader { proxy in
-            withRotors
+            structureList
+                .accessibilityRotor(.headings) {
+                    ForEach(doc.headings) { h in
+                        AccessibilityRotorEntry(Text("\(h.text), level \(h.headingLevel ?? 1)"), id: h.id)
+                    }
+                }
+                .accessibilityRotor(.tables) {
+                    ForEach(doc.blocks.filter { if case .table = $0.kind { return true } else { return false } }) { t in
+                        #if os(macOS)
+                        AccessibilityRotorEntry(Text(tableName(t)), id: t.id, in: tableStarts)
+                        #else
+                        AccessibilityRotorEntry(Text(tableName(t)), id: t.id)
+                        #endif
+                    }
+                }
                 .onChange(of: reader.currentIndex) { _, index in
                     guard let index, doc.blocks.indices.contains(index) else { return }
                     scroll(proxy, to: doc.blocks[index].id)
@@ -171,48 +188,14 @@ struct DocumentView: View {
         }
     }
 
-    private var tablesOnly: [Block] { doc.blocks.filter { if case .table = $0.kind { return true } else { return false } } }
-
-    @ViewBuilder
-    private var withRotors: some View {
-        if variant == "plain" {
-            structureList
-        } else if variant.hasPrefix("names") {
-            structureList
-                .accessibilityRotor(.headings) {
-                    ForEach(doc.headings) { h in AccessibilityRotorEntry(Text(h.text), id: h.id, in: spots) }
-                }
-                .accessibilityRotor(.tables) {
-                    ForEach(tablesOnly) { t in AccessibilityRotorEntry(Text(tableName(t)), id: t.id, in: spots) }
-                }
-        } else {
-            structureList
-                .accessibilityRotor(.headings) {
-                    ForEach(doc.headings) { h in AccessibilityRotorEntry(Text(h.text), id: h.id) }
-                }
-                .accessibilityRotor(.tables) {
-                    ForEach(tablesOnly) { t in AccessibilityRotorEntry(Text(tableName(t)), id: t.id) }
-                }
-        }
-    }
-
     @ViewBuilder
     private var structureList: some View {
         #if os(macOS)
-        if variant != "now" && variant != "names-lazy" {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(doc.blocks.enumerated()), id: \.element.id) { index, block in
-                        if !isPageMarker(block) { row(block, index).padding(.horizontal) }
-                    }
-                }
-                .padding(.vertical)
-            }
-        } else {
         // A plain column, not a table, so VoiceOver reads item by item with
         // VO-Right Arrow and never asks you to interact with a table or list.
+        // Not lazy: VoiceOver's heading command can't search the rows of a LazyVStack.
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(doc.blocks.enumerated()), id: \.element.id) { index, block in
                     if !isPageMarker(block) {
                         row(block, index).padding(.horizontal)
@@ -220,7 +203,6 @@ struct DocumentView: View {
                 }
             }
             .padding(.vertical)
-        }
         }
         #else
         List(selection: $selection) {
@@ -245,9 +227,8 @@ struct DocumentView: View {
     }
 
     private func row(_ block: Block, _ index: Int) -> some View {
-        BlockRow(block: block, isBeingRead: reader.currentIndex == index)
+        BlockRow(block: block, isBeingRead: reader.currentIndex == index, tableStarts: tableStarts)
             .id(block.id)
-            .accessibilityRotorEntry(id: block.id, in: spots)
             .accessibilityFocused($focusedBlock, equals: block.id)
             .accessibilityAction(named: "Read aloud from here") { reader.play(from: index) }
             .accessibilityAction(named: "Copy text") { copy(block) }
@@ -283,6 +264,7 @@ struct DocumentView: View {
 struct BlockRow: View {
     let block: Block
     let isBeingRead: Bool
+    let tableStarts: Namespace.ID
 
     var body: some View {
         content
@@ -325,7 +307,7 @@ struct BlockRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .table(let rows, let header):
-            TableBlockView(rows: rows, hasHeaderRow: header)
+            TableBlockView(id: block.id, rows: rows, hasHeaderRow: header, starts: tableStarts)
         }
     }
 
@@ -343,8 +325,10 @@ struct BlockRow: View {
 /// Each row is one VoiceOver element that says its column names with its values,
 /// so a table is understandable without a grid to navigate.
 struct TableBlockView: View {
+    let id: Block.ID
     let rows: [[String]]
     let hasHeaderRow: Bool
+    let starts: Namespace.ID
 
     var body: some View {
         // Not wrapped in a group: VoiceOver moves straight from row to row
@@ -363,8 +347,19 @@ struct TableBlockView: View {
                 .overlay(alignment: .bottom) { Divider() }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Block.tableRowLabel(rows: rows, row: r, hasHeaderRow: hasHeaderRow))
+                .modifier(TableStart(id: r == 0 ? id : nil, starts: starts))
             }
         }
+    }
+}
+
+/// Marks a table's first row as the place the Tables rotor goes to.
+private struct TableStart: ViewModifier {
+    let id: Block.ID?
+    let starts: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if let id { content.accessibilityRotorEntry(id: id, in: starts) } else { content }
     }
 }
 

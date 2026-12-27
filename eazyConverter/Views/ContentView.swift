@@ -113,6 +113,12 @@ struct ContentView: View {
         .task {
             // For the automated tests, which can't easily work the file picker.
             if ProcessInfo.processInfo.arguments.contains("-openSampleDocument") {
+                let big = UserDefaults.standard.integer(forKey: "bigSample")
+                if big > 0 {
+                    let text = (1...big).map { "## Part \($0)\n\nThis is paragraph number \($0) of a long document. It has a couple of sentences, like most do.\n\n- One point" }.joined(separator: "\n\n")
+                    store.openText(text, title: "Long")
+                    return
+                }
                 store.openText("# Garden plan\n\nPlant the beans.\n\nWater them every morning before the sun is high, and again in the evening if the soil feels dry. Tie the stems to a cane once they reach your knee, and pick the pods while they are still young and tender.\n\n## Tools\n\n- Spade\n- Can\n\n## Planting table\n\n| Plant | Month |\n| --- | --- |\n| Beans | May |\n| Peas | March |\n\n## Notes\n\nWater often.", title: "Garden plan")
             }
         }
