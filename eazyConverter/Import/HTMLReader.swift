@@ -11,7 +11,7 @@ enum HTMLReader {
     static func read(html raw: String, fileName: String) -> DocumentModel {
         var html = raw
         // Remove parts that are never content.
-        for pattern in [#"<!--[\s\S]*?-->"#, #"<script\b[\s\S]*?</script\s*>"#,
+        for pattern in [#"<!--[\s\S]*?-->"#, #"<![a-z][^>]*>"#, #"<script\b[\s\S]*?</script\s*>"#,
                         #"<style\b[\s\S]*?</style\s*>"#, #"<noscript\b[\s\S]*?</noscript\s*>"#,
                         #"<template\b[\s\S]*?</template\s*>"#] {
             html = html.replacingOccurrences(of: pattern, with: " ", options: [.regularExpression, .caseInsensitive])
@@ -133,7 +133,12 @@ enum HTMLReader {
                 }
             case "p", "div", "section", "article", "header", "footer", "main", "aside", "nav",
                  "blockquote", "figure", "figcaption", "dt", "dd", "hr", "address", "body":
-                if tableDepth > 0 { text(" ") } else { flush() }
+                if tableDepth > 0 {
+                    text(" ")
+                } else if !buffer.collapsedWhitespace.isEmpty {
+                    // <li><p>Text</p></li> is still a list item, so with nothing read yet, keep what it's inside.
+                    flush()
+                }
             default:
                 break
             }

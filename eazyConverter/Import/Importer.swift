@@ -122,7 +122,19 @@ enum Importer {
         let ns = attributed.string as NSString
         var lines: [StyledLine] = []
         ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byParagraphs) { text, range, _, _ in
-            guard let text else { return }
+            guard var text else { return }
+            // From macOS 26 the system leaves bullets and numbers out of the text and only
+            // marks the paragraph as part of a list, so put one back for StructureGuesser.
+            if range.length > 0,
+               let style = attributed.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle,
+               let list = style.textLists.last {
+                let words = text.trimmingCharacters(in: .whitespaces)
+                if !words.isEmpty, StructureGuesser.listItem(words) == nil {
+                    let format = list.markerFormat.rawValue
+                    let numbered = ["decimal", "alpha", "latin", "roman"].contains { format.contains($0) }
+                    text = (numbered ? "1. " : "• ") + words
+                }
+            }
             var size: CGFloat = 12
             var bold = false
             if range.length > 0, let font = attributed.attribute(.font, at: range.location, effectiveRange: nil) as? PlatformFont {

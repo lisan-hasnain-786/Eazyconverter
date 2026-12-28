@@ -47,7 +47,7 @@ What the extension tells Claude becomes part of your chat, so it goes to Anthrop
 
 After converting, the extension opens the new file again and counts its headings, lists and tables. For a PDF it counts the tags. Claude tells you if anything was lost.
 
-Headings in PDFs, scans, RTF files and pictures are worked out from how the text looks, so check them. Tables in a PDF come across as ordinary text. Pictures inside Word files and PDFs aren't carried over.
+Headings in PDFs, scans, RTF files and pictures are worked out from how the text looks, so check them. Tables in a PDF, a scan or an RTF file come across as ordinary text. Pictures inside documents aren't carried over.
 
 ## Tools
 

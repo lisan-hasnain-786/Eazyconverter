@@ -68,6 +68,7 @@ test("reads PDFs, scans, pictures, RTF and web pages", async () => {
     assert.ok(!failed, text);
     // Text recognition finds the words. Which lines are headings is a guess, so that isn't promised for pictures.
     assert.match(text, /^(scan|photo)/.test(name) ? /Community garden handbook/ : /^# Community garden handbook/m, name);
+    assert.ok(!text.includes("DOCTYPE"), text);
     assert.match(text, /^3\. Collect your key/m, name);
   }
 });
@@ -88,7 +89,7 @@ test("turns a PDF and a scan into Word files with real headings and lists", asyn
     assert.match(text, /everything the converter worked out from the original is there/);
     assert.match(text, /worked out from text size/);
     const xml = execFileSync("unzip", ["-p", saved, "word/document.xml"], { encoding: "utf8" });
-    assert.match(xml, /<w:pStyle w:val="Heading\d"\/><\/w:pPr><w:r><w:t[^>]*>Community garden handbook/, name);
+    if (name === "handbook.pdf") assert.match(xml, /<w:pStyle w:val="Heading1"\/><\/w:pPr><w:r><w:t[^>]*>Community garden handbook/);
     assert.match(xml, /<w:numPr>/, name);
   }
 });

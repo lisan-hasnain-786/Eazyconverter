@@ -58,6 +58,10 @@ enum OCR {
         let heights = observations.map(\.boundingBox.height).sorted()
         let median = heights.isEmpty ? 0.02 : max(heights[heights.count / 2], 0.001)
 
+        let body = bodyHeight(observations.compactMap { obs in
+            obs.topCandidates(1).first.map { ($0.string, obs.boundingBox.height) }
+        })
+
         var lines: [StyledLine] = []
         var previousBottom: CGFloat?
         for obs in observations {
@@ -66,12 +70,32 @@ enum OCR {
             let gap = previousBottom.map { ($0 - box.maxY) / median } ?? 0
             lines.append(StyledLine(
                 text: text,
-                size: 12 * box.height / median,   // relative size; 12 = body text
+                size: relativeSize(box.height, body: body),
                 gapAbove: max(0, gap)
             ))
             previousBottom = box.minY
         }
         return lines
+    }
+
+    /// The height of a full line of ordinary text. A box is only as tall as its letters, so "as soon"
+    /// measures much shorter than "happily" in the same size. Three quarters of the characters
+    /// are in lines this tall or shorter.
+    static func bodyHeight(_ lines: [(text: String, height: CGFloat)]) -> CGFloat {
+        let total = lines.reduce(0) { $0 + $1.text.count }
+        var counted = 0
+        for line in lines.sorted(by: { $0.height < $1.height }) {
+            counted += line.text.count
+            if counted * 4 >= total * 3 { return max(line.height, 0.001) }
+        }
+        return 0.02
+    }
+
+    /// 12 = body text. Only a clearly bigger line counts as bigger, and in steps, or small
+    /// differences in measuring would make headings of many levels.
+    static func relativeSize(_ height: CGFloat, body: CGFloat) -> CGFloat {
+        let ratio = height / body
+        return ratio < 1.35 ? 12 : (ratio * 4).rounded() * 3
     }
 
     static func blocks(in image: CGImage) throws -> [Block] {
