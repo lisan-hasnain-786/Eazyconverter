@@ -36,6 +36,7 @@ function concerns(s: Structure, words: number): string[] {
 
 function leftOut(pictures: number, name: string): string[] {
   if (pictures > 0) return [`${count(pictures, "picture")} in the file ${pictures === 1 ? "isn't" : "aren't"} carried over.`];
+  if (/\.rtf$/i.test(name)) return ["Any pictures in the RTF file aren't carried over, and its tables come across as ordinary text."];
   return /\.pdf$/i.test(name) ? ["Any pictures in the PDF aren't carried over, and its tables come across as ordinary text."] : [];
 }
 

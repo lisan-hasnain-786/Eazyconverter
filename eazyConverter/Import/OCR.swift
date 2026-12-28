@@ -64,9 +64,13 @@ enum OCR {
             guard let text = obs.topCandidates(1).first?.string else { continue }
             let box = obs.boundingBox
             let gap = previousBottom.map { ($0 - box.maxY) / median } ?? 0
+            // Relative size; 12 = body text. A line's box is taller or shorter depending on its
+            // letters, so only a clearly bigger line counts as bigger, in steps, or ordinary
+            // lines would turn into headings of many levels.
+            let ratio = box.height / median
             lines.append(StyledLine(
                 text: text,
-                size: 12 * box.height / median,   // relative size; 12 = body text
+                size: ratio < 1.35 ? 12 : (ratio * 4).rounded() * 3,
                 gapAbove: max(0, gap)
             ))
             previousBottom = box.minY

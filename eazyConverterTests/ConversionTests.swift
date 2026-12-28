@@ -91,6 +91,23 @@ final class ConversionTests: XCTestCase {
         ])
     }
 
+    /// Many programs put a paragraph inside each list item, and every web page starts with a doctype.
+    func testWebPageListsWithParagraphs() {
+        let html = "<!DOCTYPE html>\n<html><body><h1>Plan</h1><ol>\n<li><p>Dig</p></li>\n<li><p>Water</p><p>Twice a week.</p></li></ol><p>Done.</p></body></html>"
+        let doc = HTMLReader.read(html: html, fileName: "plan.html")
+        XCTAssertEqual(doc.blocks.map(\.text), ["Plan", "Dig", "Water", "Twice a week.", "Done."])
+        XCTAssertEqual(doc.blocks.map(\.kind), [
+            .heading(level: 1), .listItem(ordered: true, number: 1, depth: 0), .listItem(ordered: true, number: 2, depth: 0), .paragraph, .paragraph
+        ])
+    }
+
+    /// Lines of the same size measure a little differently in a picture, and mustn't become headings.
+    func testOrdinaryLinesInAPictureAreNotHeadings() throws {
+        let text = "Plant the beans in spring\nas soon as we can\nMonday\nAsk a volunteer (Jo) by phone\non average, sow more"
+        let picture = try XCTUnwrap(TextImageRenderer.image(text: text, fontSize: 40, theme: .blackOnWhite))
+        XCTAssertEqual(try OCR.blocks(in: picture).filter(\.isHeading).map(\.text), [])
+    }
+
     /// PDFs saved from Word draw bullets with a symbol font, which come out as private characters.
     func testSymbolFontBulletsAreListItems() {
         let blocks = StructureGuesser.blocks(from: [StyledLine(text: "\u{F0B7} Spade", size: 12), StyledLine(text: "\u{F0B7}Kale", size: 12)])
