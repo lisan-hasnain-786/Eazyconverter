@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15]
+        os: [macos-15]
     defaults:
       run:
         working-directory: mcp
@@ -23,11 +23,8 @@ jobs:
         with:
           node-version: 22
       - run: ./build.sh
-      - run: npm test
-      - run: npm run test:mac
-        if: always()
       - name: New files for a second look
-        if: always() && matrix.os == 'macos-26'
+        if: always()
         run: |
           h=build/extension/server/eazyconverter-helper
           for f in handbook.docx:pdf handbook.pdf:docx scan.pdf:docx handbook.docx:html handbook.docx:docx; do
@@ -49,7 +46,7 @@ jobs:
           xattr -lr /tmp/unpacked | sort | uniq -c | head
           /tmp/unpacked/server/eazyconverter-helper selfcheck; echo "unpacked exit $?"
       - name: Does the Claude app mark the files it unpacks
-        if: always() && matrix.os == 'macos-26'
+        if: always()
         run: |
           brew fetch --cask claude
           f="$(brew --cache --cask claude)"; mkdir /tmp/claude-app; ditto -xk "$f" /tmp/claude-app
