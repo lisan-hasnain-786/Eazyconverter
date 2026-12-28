@@ -1,0 +1,57 @@
+name: Extension check
+on:
+  push:
+    branches: [mcp-check]
+concurrency:
+  group: mcp-check
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: ./build.sh
+      - run: npm test
+      - run: npm run test:mac
+        if: always()
+      - name: New files for a second look
+        if: always() && matrix.os == 'macos-26'
+        run: |
+          h=build/extension/server/eazyconverter-helper
+          for f in handbook.docx:pdf handbook.pdf:docx scan.pdf:docx handbook.docx:html handbook.docx:docx; do
+            in="${f%%:*}"; to="${f##*:}"
+            "$h" convert "$in" "$to" < "test/documents/$in" | tail -n +2 > "/tmp/out.$to"
+            echo "FILE $in.$to $(base64 -i /tmp/out.$to | tr -d '\n')"
+          done
+      - name: What macOS does with an unsigned helper
+        if: always()
+        run: |
+          spctl --status || true
+          h=build/extension/server/eazyconverter-helper
+          codesign -dv "$h" 2>&1 || true
+          spctl --assess --type execute -v "$h" 2>&1 || true
+          cp "$h" /tmp/marked; xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" /tmp/marked
+          (/tmp/marked selfcheck & p=$!; sleep 15; kill -9 $p 2>/dev/null; wait $p; echo "marked exit $?") || true
+          xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" build/eazyconverter.mcpb
+          npx --no-install mcpb unpack build/eazyconverter.mcpb /tmp/unpacked
+          xattr -lr /tmp/unpacked | sort | uniq -c | head
+          /tmp/unpacked/server/eazyconverter-helper selfcheck; echo "unpacked exit $?"
+      - name: Does the Claude app mark the files it unpacks
+        if: always() && matrix.os == 'macos-26'
+        run: |
+          brew fetch --cask claude
+          f="$(brew --cache --cask claude)"; mkdir /tmp/claude-app; ditto -xk "$f" /tmp/claude-app
+          p="$(find /tmp/claude-app -maxdepth 4 -path '*Claude.app/Contents/Info.plist')"
+          plutil -p "$p" | grep -Ei 'quarantine|ShortVersion|MinimumSystem|UsageDescription|mcpb' || true
