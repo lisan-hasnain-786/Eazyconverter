@@ -64,6 +64,63 @@ final class ConversionTests: XCTestCase {
         XCTAssertTrue(doc.plainText.contains("Plant the beans in spring."))
     }
 
+    /// Word's own "List Bullet" and "List Number" styles make a list without marking each paragraph.
+    func testWordListStylesAreLists() throws {
+        func style(_ id: String, _ name: String, _ inside: String) -> String {
+            "<w:style w:type=\"paragraph\" w:styleId=\"\(id)\"><w:name w:val=\"\(name)\"/>\(inside)</w:style>"
+        }
+        func list(_ id: Int) -> String { "<w:pPr><w:numPr><w:numId w:val=\"\(id)\"/></w:numPr></w:pPr>" }
+        func paragraph(_ style: String, _ text: String, _ extra: String = "") -> String {
+            "<w:p><w:pPr><w:pStyle w:val=\"\(style)\"/>\(extra)</w:pPr><w:r><w:t>\(text)</w:t></w:r></w:p>"
+        }
+        func format(_ id: Int, _ kind: String) -> String {
+            "<w:abstractNum w:abstractNumId=\"\(id)\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"\(kind)\"/></w:lvl></w:abstractNum>"
+        }
+        var zip = ZipWriter()
+        zip.add("word/styles.xml", "<w:styles xmlns:w=\"w\">" + style("LB", "List Bullet", list(1)) + style("LB2", "List Bullet 2", list(1))
+            + style("LN", "List Number", list(2)) + style("Mine", "My steps", "<w:basedOn w:val=\"LN\"/>") + "</w:styles>")
+        zip.add("word/numbering.xml", "<w:numbering xmlns:w=\"w\">" + format(0, "bullet") + format(1, "decimal")
+            + "<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num><w:num w:numId=\"2\"><w:abstractNumId w:val=\"1\"/></w:num></w:numbering>")
+        zip.add("word/document.xml", "<w:document xmlns:w=\"w\"><w:body>" + paragraph("LN", "Dig") + paragraph("Mine", "Water")
+            + paragraph("LB", "Spade") + paragraph("LB2", "Small spade")
+            + paragraph("LB", "Not a list", "<w:numPr><w:numId w:val=\"0\"/></w:numPr>") + "</w:body></w:document>")
+        let doc = try Importer.parse(zip.finish(), fileName: "lists.docx", type: .docx)
+        XCTAssertEqual(doc.blocks.map(\.kind), [
+            .listItem(ordered: true, number: 1, depth: 0), .listItem(ordered: true, number: 2, depth: 0),
+            .listItem(ordered: false, number: 1, depth: 0), .listItem(ordered: false, number: 2, depth: 1), .paragraph
+        ])
+    }
+
+    /// Many programs put a paragraph inside each list item, and every web page starts with a doctype.
+    func testWebPageListsWithParagraphs() {
+        let html = "<!DOCTYPE html>\n<html><body><h1>Plan</h1><ol>\n<li><p>Dig</p></li>\n<li><p>Water</p><p>Twice a week.</p></li></ol><p>Done.</p></body></html>"
+        let doc = HTMLReader.read(html: html, fileName: "plan.html")
+        XCTAssertEqual(doc.blocks.map(\.text), ["Plan", "Dig", "Water", "Twice a week.", "Done."])
+        XCTAssertEqual(doc.blocks.map(\.kind), [
+            .heading(level: 1), .listItem(ordered: true, number: 1, depth: 0), .listItem(ordered: true, number: 2, depth: 0), .paragraph, .paragraph
+        ])
+    }
+
+    /// Lines of the same size measure a little differently in a picture, and mustn't become headings.
+    func testOrdinaryLinesInAPictureAreNotHeadings() throws {
+        let text = "Plant the beans in spring\nas soon as we can\nMonday\nAsk a volunteer (Jo) by phone\non average, sow more"
+        let picture = try XCTUnwrap(TextImageRenderer.image(text: text, fontSize: 40, theme: .blackOnWhite))
+        XCTAssertEqual(try OCR.blocks(in: picture).filter(\.isHeading).map(\.text), [])
+    }
+
+    func testBigLinesInAPictureAreStillHeadings() {
+        let lines: [(text: String, height: CGFloat)] = [("Garden plan", 0.04), ("Plant the beans in spring, before", 0.02), ("as soon as we can", 0.012)]
+        let body = OCR.bodyHeight(lines)
+        XCTAssertEqual(lines.map { OCR.relativeSize($0.height, body: body) }, [24, 12, 12])
+    }
+
+    /// PDFs saved from Word draw bullets with a symbol font, which come out as private characters.
+    func testSymbolFontBulletsAreListItems() {
+        let blocks = StructureGuesser.blocks(from: [StyledLine(text: "\u{F0B7} Spade", size: 12), StyledLine(text: "\u{F0B7}Kale", size: 12)])
+        XCTAssertEqual(blocks.map(\.text), ["Spade", "Kale"])
+        XCTAssertTrue(blocks.allSatisfy { if case .listItem = $0.kind { return true } else { return false } })
+    }
+
     func testRTFOpens() throws {
         let rtf = #"{\rtf1\ansi{\fonttbl\f0 Helvetica;}\f0\fs40\b Garden plan\b0\par\fs24 Plant the beans in spring, before the last frost of the year has passed.\par}"#
         let doc = try Importer.parse(Data(rtf.utf8), fileName: "plan.rtf", type: .rtf)

@@ -1,0 +1,38 @@
+{
+  "manifest_version": "0.3",
+  "name": "eazyconverter",
+  "display_name": "eazyConverter",
+  "version": "1.0.0",
+  "description": "Read documents and convert them to accessible Word, PDF, web page, text or Markdown files, on your Mac.",
+  "long_description": "Ask Claude to read a document or to turn it into another kind of file, such as \"turn this PDF into an accessible Word file\". The work is done on your Mac by eazyConverter's own converter.\n\nClaude can use only the folders you choose. Your originals are never changed, and no file is ever replaced. When you ask Claude to read a document, its words go to Claude like anything else you put in a chat. When you only convert one, Claude gets its name, counts and heading levels, not its words.\n\nIt needs macOS 14 or later.",
+  "author": { "name": "Lisan Hasnain", "url": "https://lisanhasnain.com" },
+  "repository": { "type": "git", "url": "https://github.com/lisan-hasnain-786/eazyconverter.git" },
+  "license": "MIT",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js", "${user_config.folders}"]
+    }
+  },
+  "tools": [
+    { "name": "eazyconverter_list_documents", "description": "List the documents in the folders you chose" },
+    { "name": "eazyconverter_read_document", "description": "Read a document, with its headings, lists and tables" },
+    { "name": "eazyconverter_convert_document", "description": "Save a document as a new Word, PDF, web page, text or Markdown file" }
+  ],
+  "user_config": {
+    "folders": {
+      "type": "directory",
+      "title": "Folders Claude can use",
+      "description": "Claude can read documents in these folders and save new ones there. It can't use any others.",
+      "multiple": true,
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin"],
+    "runtimes": { "node": ">=20.0.0" }
+  }
+}

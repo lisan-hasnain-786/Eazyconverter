@@ -108,7 +108,8 @@ enum StructureGuesser {
 
     /// Detects "• item", "- item", "1. item", "a) item".
     static func listItem(_ t: String) -> (ordered: Bool, text: String)? {
-        let bullets: Set<Character> = ["•", "◦", "▪", "‣", "●", "○", "■", "-", "–", "*"]
+        // The last two are the bullets Word draws with its Symbol and Wingdings fonts.
+        let bullets: Set<Character> = ["•", "◦", "▪", "‣", "●", "○", "■", "-", "–", "*", "\u{F0B7}", "\u{F0A7}"]
         if let f = t.first, bullets.contains(f) {
             let rest = t.dropFirst().trimmingCharacters(in: .whitespaces)
             // "-" alone or "-5 degrees" is not a bullet.

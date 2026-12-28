@@ -137,6 +137,10 @@ Reading only starts when you ask for it. By default it uses the voice and speed 
 | Markdown | Headings, lists, tables, code |
 | PNG picture | High-contrast text with the full text stored in the PNG's Description field |
 
+## Use it from Claude
+
+The `mcp` folder holds an extension for the Claude app on a Mac. You can ask Claude to read a document or to turn it into another kind of file, and it uses the same converter as this app. See [mcp/README.md](mcp/README.md) for how to install it and what Claude can see.
+
 ## Privacy
 
 eazyConverter is designed so there's no personal data to protect, because it never keeps or sends any.
@@ -163,6 +167,8 @@ This design avoids collecting personal data in the first place, which is the sim
 | `eazyConverter/PrivacyInfo.xcprivacy` | Apple privacy manifest |
 | `eazyConverter.xcodeproj` | Xcode project |
 | `eazyConverterTests/`, `eazyConverterUITests/` | Tests that run on Mac, iPhone and iPad |
+| `mcp/` | The extension that lets Claude use the converter |
+| `.github/workflows/mcp.yml` | Builds and tests that extension |
 | `.github/workflows/build.yml` | Tests on a Mac, an iPhone simulator and an iPad simulator, and makes release builds |
 | `.github/workflows/release.yml` | Builds, signs, notarizes and publishes the DMG when a version tag is pushed |
 | `RELEASING.md` | One-time signing setup and how to publish a release |

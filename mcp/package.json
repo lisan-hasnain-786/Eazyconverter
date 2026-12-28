@@ -1,0 +1,23 @@
+{
+  "name": "eazyconverter-mcp-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lets Claude read and convert documents with eazyConverter, on your Mac",
+  "license": "MIT",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "bundle": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --legal-comments=eof --outfile=build/extension/server/index.js",
+    "test": "npm run bundle && node --test test/server.test.mjs",
+    "test:mac": "node --test test/extension.test.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@types/node": "^24.0.0",
+    "esbuild": "0.28.2",
+    "typescript": "^5.9.3",
+    "zod": "^4.2.0"
+  }
+}

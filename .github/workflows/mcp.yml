@@ -1,0 +1,45 @@
+name: Claude extension
+
+# Builds and tests the extension that lets Claude use eazyConverter (the mcp folder).
+# The finished file is on the run's page, under Artifacts. Nothing is published.
+
+on:
+  push:
+    branches: [main]
+    paths: [mcp/**, eazyConverter/**, .github/workflows/mcp.yml]
+  pull_request:
+    paths: [mcp/**, eazyConverter/**, .github/workflows/mcp.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  extension:
+    name: Build and test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: ./build.sh
+      - name: Test the server's rules
+        run: npm test
+      - name: Test the finished extension with real documents
+        run: npm run test:mac
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-26'
+        with:
+          name: eazyConverter for Claude
+          path: mcp/build/eazyconverter.mcpb
