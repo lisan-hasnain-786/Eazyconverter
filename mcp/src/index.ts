@@ -147,7 +147,9 @@ Headings in PDFs, scans, RTF files and pictures are worked out from how the text
       } else if (answer.losses.length > 0) {
         lines.push(`Check it before you share it: ${answer.losses.join(", ")}. Found in the original: ${describe(answer.source)}. In the new file: ${describe(answer.saved)}.`);
       } else {
-        lines.push(`Checked by opening it again: all of its structure is there (${describe(answer.saved)}).`);
+        lines.push(isGuess(found.file)
+          ? `Checked by opening it again: everything the converter worked out from the original is there (${describe(answer.saved)}). It may have missed or misjudged some.`
+          : `Checked by opening it again: all of its structure is there (${describe(answer.saved)}).`);
       }
       const notes = [...answer.notes, ...concerns(answer.source, answer.words), ...leftOut(answer.picturesLeftOut, found.file)];
       if (isGuess(found.file) && answer.notes.length === 0) notes.push("Headings were worked out from how the text looks, so check them.");

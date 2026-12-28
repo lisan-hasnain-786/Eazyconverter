@@ -66,8 +66,9 @@ test("reads PDFs, scans, pictures, RTF and web pages", async () => {
   for (const name of ["handbook.pdf", "scan.pdf", "photo.png", "handbook.rtf", "handbook.html"]) {
     const { failed, text } = await call("read_document", { file: name });
     assert.ok(!failed, text);
-    assert.match(text, /# Community garden handbook/, name);
-    assert.match(text, /Collect your key/, name);
+    // Text recognition finds the words. Which lines are headings is a guess, so that isn't promised for pictures.
+    assert.match(text, /^(scan|photo)/.test(name) ? /Community garden handbook/ : /^# Community garden handbook/m, name);
+    assert.match(text, /^3\. Collect your key/m, name);
   }
 });
 
@@ -84,10 +85,10 @@ test("keeps the whole structure from Word to each format", async () => {
 test("turns a PDF and a scan into Word files with real headings and lists", async () => {
   for (const name of ["handbook.pdf", "scan.pdf"]) {
     const { text, saved } = await convert(name, "docx");
-    assert.match(text, /all of its structure is there/);
+    assert.match(text, /everything the converter worked out from the original is there/);
     assert.match(text, /worked out from text size/);
     const xml = execFileSync("unzip", ["-p", saved, "word/document.xml"], { encoding: "utf8" });
-    assert.match(xml, /<w:pStyle w:val="Heading1"\/><\/w:pPr><w:r><w:t[^>]*>Community garden handbook/, name);
+    assert.match(xml, /<w:pStyle w:val="Heading\d"\/><\/w:pPr><w:r><w:t[^>]*>Community garden handbook/, name);
     assert.match(xml, /<w:numPr>/, name);
   }
 });

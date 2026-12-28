@@ -35,8 +35,13 @@ enum DocxReader {
 
 /// Maps paragraph style ids to heading levels, using the style's name
 /// ("heading 1", "Title") or its outline level, so translated Word templates work too.
+/// Also knows which styles are lists by themselves, such as "List Bullet" and "List Number 2".
 struct StyleMap {
+    struct List { var numId: String, level: Int, depth: Int }
+
     var headingLevel: [String: Int] = [:]
+    private var lists: [String: List] = [:]
+    private var parent: [String: String] = [:]
 
     init() {}
 
@@ -47,6 +52,19 @@ struct StyleMap {
         p.delegate = d
         p.parse()
         headingLevel = d.map
+        lists = d.lists
+        parent = d.parent
+    }
+
+    /// The list a style puts its paragraphs in, looking through the styles it's based on.
+    func list(for style: String) -> List? {
+        var id = style
+        for _ in 0..<10 {
+            if let found = lists[id] { return found.numId == "0" ? nil : found }
+            guard let next = parent[id] else { return nil }
+            id = next
+        }
+        return nil
     }
 }
 
@@ -85,6 +103,7 @@ private final class BodyParser: NSObject, XMLParserDelegate {
     private var outlineLevel: Int?
     private var numId: String?
     private var ilvl = 0
+    private var styleList: StyleMap.List?
     private var counters: [String: [Int: Int]] = [:]
 
     // Table state (nested tables are flattened into the outer cell)
@@ -102,13 +121,14 @@ private final class BodyParser: NSObject, XMLParserDelegate {
                 qualifiedName: String?, attributes a: [String: String] = [:]) {
         switch name {
         case "w:p":
-            text = ""; styleLevel = nil; outlineLevel = nil; numId = nil; ilvl = 0
+            text = ""; styleLevel = nil; outlineLevel = nil; numId = nil; ilvl = 0; styleList = nil
         case "w:pStyle":
-            if let id = a["w:val"] { styleLevel = styles.headingLevel[id] }
+            if let id = a["w:val"] { styleLevel = styles.headingLevel[id]; styleList = styles.list(for: id) }
         case "w:outlineLvl":
             if let n = Int(a["w:val"] ?? ""), n < 6 { outlineLevel = n + 1 }
         case "w:numId":
-            if let v = a["w:val"], v != "0" { numId = v }
+            // A paragraph's own list wins over its style's, and list 0 means "not in a list".
+            if let v = a["w:val"] { numId = v == "0" ? nil : v; styleList = nil }
         case "w:ilvl":
             ilvl = Int(a["w:val"] ?? "") ?? 0
         case "w:t":
@@ -148,13 +168,15 @@ private final class BodyParser: NSObject, XMLParserDelegate {
             if let level = styleLevel ?? outlineLevel {
                 counters = [:]
                 blocks.append(Block(kind: .heading(level: level), text: t))
-            } else if let id = numId {
+            } else if let id = numId ?? styleList?.numId {
+                let depth = styleList?.depth ?? ilvl
+                let ilvl = styleList?.level ?? ilvl
                 let ordered = numbering.isOrdered(numId: id, level: ilvl)
                 var levels = counters[id] ?? [:]
                 levels[ilvl, default: 0] += 1
                 for deeper in levels.keys where deeper > ilvl { levels[deeper] = 0 }
                 counters[id] = levels
-                blocks.append(Block(kind: .listItem(ordered: ordered, number: levels[ilvl] ?? 1, depth: min(ilvl, 5)),
+                blocks.append(Block(kind: .listItem(ordered: ordered, number: levels[ilvl] ?? 1, depth: min(depth, 5)),
                                     text: t))
             } else {
                 blocks.append(Block(kind: .paragraph, text: t))
@@ -195,14 +217,26 @@ enum SimpleTextGrabber {
 
 private final class StyleDelegate: NSObject, XMLParserDelegate {
             var map: [String: Int] = [:]
+            var lists: [String: StyleMap.List] = [:]
+            var parent: [String: String] = [:]
             var currentId: String?
+            var nameDepth = 0
+            var numId: String?
+            var ilvl = 0
             func parser(_ p: XMLParser, didStartElement name: String, namespaceURI: String?,
                         qualifiedName: String?, attributes a: [String: String] = [:]) {
                 switch name {
                 case "w:style":
                     currentId = a["w:type"] == "paragraph" ? a["w:styleId"] : nil
+                    nameDepth = 0; numId = nil; ilvl = 0
+                case "w:basedOn":
+                    if let id = currentId { parent[id] = a["w:val"] }
+                case "w:numId": numId = a["w:val"]
+                case "w:ilvl": ilvl = Int(a["w:val"] ?? "") ?? 0
                 case "w:name":
                     guard let id = currentId, let v = a["w:val"]?.lowercased() else { return }
+                    // "List Bullet 2" is Word's second level, though it's stored as a list of its own.
+                    if v.hasPrefix("list "), let n = v.last?.wholeNumberValue, n > 1 { nameDepth = n - 1 }
                     if v == "title" { map[id] = 1 }
                     else if v.hasPrefix("heading "), let n = Int(v.dropFirst(8)), (1...6).contains(n) { map[id] = n }
                 case "w:outlineLvl":
@@ -211,7 +245,9 @@ private final class StyleDelegate: NSObject, XMLParserDelegate {
                 }
             }
             func parser(_ p: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
-                if name == "w:style" { currentId = nil }
+                guard name == "w:style" else { return }
+                if let id = currentId, let numId { lists[id] = .init(numId: numId, level: ilvl, depth: max(ilvl, nameDepth)) }
+                currentId = nil
             }
         }
 
