@@ -108,6 +108,12 @@ final class ConversionTests: XCTestCase {
         XCTAssertEqual(try OCR.blocks(in: picture).filter(\.isHeading).map(\.text), [])
     }
 
+    func testBigLinesInAPictureAreStillHeadings() {
+        let lines: [(text: String, height: CGFloat)] = [("Garden plan", 0.04), ("Plant the beans in spring, before", 0.02), ("as soon as we can", 0.012)]
+        let body = OCR.bodyHeight(lines)
+        XCTAssertEqual(lines.map { OCR.relativeSize($0.height, body: body) }, [24, 12, 12])
+    }
+
     /// PDFs saved from Word draw bullets with a symbol font, which come out as private characters.
     func testSymbolFontBulletsAreListItems() {
         let blocks = StructureGuesser.blocks(from: [StyledLine(text: "\u{F0B7} Spade", size: 12), StyledLine(text: "\u{F0B7}Kale", size: 12)])
